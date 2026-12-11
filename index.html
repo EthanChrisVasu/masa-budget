@@ -110,6 +110,14 @@
     .acid-glow-sm {
       box-shadow: 0 0 12px rgba(250, 204, 21, 0.16);
     }
+    @keyframes pinShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    .pin-shake {
+      animation: pinShake 0.36s ease-in-out;
+    }
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -135,6 +143,67 @@
   </style>
 </head>
 <body class="bg-void text-stark min-h-screen flex flex-col selection:bg-slime selection:text-void">
+
+  <!-- ===================================================================== -->
+  <!-- 4-DIGIT MASA PIN LOCK OVERLAY (PROTECTS PUBLIC GITHUB PAGES URL)      -->
+  <!-- ===================================================================== -->
+  <div id="pin-lock-screen" class="hidden fixed inset-0 z-[100] bg-void/98 backdrop-blur-xl flex flex-col items-center justify-center p-4 select-none" style="background-image: radial-gradient(ellipse 65% 320px at 50% 15%, rgba(57, 255, 20, 0.11), #040504 75%);">
+    <div class="w-full max-w-xs flex flex-col items-center text-center space-y-5">
+      <!-- MASA Emblem -->
+      <div class="w-28 mx-auto">
+        <svg viewBox="0 0 340 184" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <g fill="#39FF14" font-family="Impact, 'Oswald', 'Arial Black', sans-serif" font-weight="900" font-size="112" letter-spacing="6">
+            <text x="170" y="138" text-anchor="middle" textLength="276" lengthAdjust="spacingAndGlyphs">NBA</text>
+          </g>
+          <g fill="#FFFFFF">
+            <path d="M185 8 L194 11 L189 25 L196 28 L192 34 L183 31 L180 38 L174 35 L180 20 Z" />
+            <path d="M177 31 L185 34 L175 72 L164 69 Z" />
+            <path d="M155 55 C150 55 146 59 146 65 C146 71 150 76 156 76 C162 76 167 71 167 65 C167 59 162 55 155 55 Z" />
+            <path d="M144 74 L171 71 L174 111 L143 112 Z" />
+            <path d="M145 77 L124 106 L116 117 L104 120 L113 122 L106 127 L116 126 L114 132 L121 126 L128 127 L126 120 L134 111 L150 88 Z" />
+            <path d="M145 107 L161 111 L112 154 L102 146 Z" />
+            <path d="M102 146 L114 154 L96 170 L78 170 L81 160 L95 155 Z" />
+            <path d="M157 109 L173 106 L238 148 L229 156 Z" />
+            <path d="M238 148 L229 156 L248 171 L266 162 L259 154 L246 154 Z" />
+          </g>
+        </svg>
+      </div>
+
+      <div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-slime/15 border border-slime/35 text-[10px] font-tour uppercase tracking-widest text-slime mb-1.5">
+          <span>🔒 VAULT LOCKED</span>
+        </div>
+        <h2 class="font-tour text-xl uppercase tracking-[0.2em] text-stark">Enter 4-Digit MASA PIN</h2>
+        <p id="pin-lock-subtitle" class="text-xs text-ash mt-1">Protected budget sheet &bull; Enter PIN to unlock</p>
+      </div>
+
+      <!-- 4 PIN Dots -->
+      <div id="pin-dots-row" class="flex items-center justify-center gap-4 py-1">
+        <span data-pin-dot="0" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-150"></span>
+        <span data-pin-dot="1" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-150"></span>
+        <span data-pin-dot="2" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-150"></span>
+        <span data-pin-dot="3" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-150"></span>
+      </div>
+
+      <div id="pin-error-msg" class="h-4 text-xs font-semibold text-acid"></div>
+
+      <!-- Tactile 0-9 Keypad -->
+      <div class="grid grid-cols-3 gap-2.5 w-full">
+        <button type="button" data-pin-key="1" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">1</button>
+        <button type="button" data-pin-key="2" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">2</button>
+        <button type="button" data-pin-key="3" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">3</button>
+        <button type="button" data-pin-key="4" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">4</button>
+        <button type="button" data-pin-key="5" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">5</button>
+        <button type="button" data-pin-key="6" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">6</button>
+        <button type="button" data-pin-key="7" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">7</button>
+        <button type="button" data-pin-key="8" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">8</button>
+        <button type="button" data-pin-key="9" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">9</button>
+        <button type="button" id="btn-pin-clear" class="py-3.5 rounded-xl bg-void hover:bg-surface border border-slime/15 text-xs font-tour uppercase tracking-wider text-ash hover:text-stark transition">Clear</button>
+        <button type="button" data-pin-key="0" class="py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition">0</button>
+        <button type="button" id="btn-pin-back" class="py-3.5 rounded-xl bg-void hover:bg-surface border border-slime/15 text-xs font-tour uppercase tracking-wider text-ash hover:text-acid transition">⌫ Del</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ===================================================================== -->
   <!-- CENTERED MASA TOUR HEADER (STAGE LASERS + SLIME-DRIP DIVIDER)         -->
@@ -220,6 +289,10 @@
         <button id="btn-open-vault" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-slime/30 hover:border-slime text-stark text-xs font-medium transition">
           <svg class="w-3.5 h-3.5 text-slime" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
           <span>Live Link &amp; Cloud</span>
+        </button>
+        <button id="btn-header-pin" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-slime/30 hover:border-slime text-slime text-xs font-semibold transition">
+          <span id="header-pin-icon">🔓</span>
+          <span id="header-pin-label">Set 4-Digit PIN</span>
         </button>
         <div id="cloud-sync-pill" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-void border border-acid/35 text-[11px] font-semibold text-acid">
           <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-acid animate-pulse"></span>
@@ -795,6 +868,23 @@
         </div>
       </div>
 
+      <!-- 4-Digit MASA PIN Lock Settings Panel -->
+      <div class="rounded-xl bg-void border border-slime/30 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-tour uppercase tracking-widest text-slime">4-Digit MASA PIN Lock</span>
+          <span id="pin-status-badge" class="px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash">Not Set</span>
+        </div>
+        <p class="text-[11px] text-ash leading-snug">
+          Locks your screen on startup using a SHA-256 hash (your actual PIN is never written in plain text on GitHub). Set your PIN first, then download the HTML to update <code class="text-stark">index.html</code>.
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="input-new-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Enter 4-digit PIN" class="w-36 px-3 py-1.5 rounded-lg bg-obsidian border border-slime/25 text-xs text-stark tracking-[0.35em] text-center font-mono placeholder-ash placeholder:tracking-normal focus:outline-none focus:border-slime" />
+          <button type="button" id="btn-save-pin" class="px-3.5 py-1.5 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold transition">Save PIN</button>
+          <button type="button" id="btn-lock-now" class="hidden px-3 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-slime/30 text-xs font-semibold text-slime transition">🔒 Lock Now</button>
+          <button type="button" id="btn-remove-pin" class="hidden px-3 py-1.5 rounded-lg bg-obsidian hover:bg-acid/15 border border-acid/30 text-xs font-semibold text-acid transition">Remove PIN</button>
+        </div>
+      </div>
+
       <div class="space-y-3">
         <button id="btn-download-html" class="w-full flex items-center justify-between p-4 rounded-xl bg-slime hover:bg-slimeMid text-void transition text-left slime-glow">
           <div>
@@ -895,8 +985,141 @@
       let resetConfirmPending = false;
       let markAllConfirmPending = false;
       let deleteMonthPendingId = null;
+      let pinEntryBuffer = '';
       const scoreboardValues = new WeakMap();
       const scoreboardRafs = new WeakMap();
+
+      // ---------------------------------------------------------------------
+      // 4-DIGIT MASA PIN LOCK (SHA-256 HASHED — ZERO PLAINTEXT IN SOURCE)
+      // ---------------------------------------------------------------------
+      async function hashPin(pin) {
+        const clean = String(pin || '').replace(/\D/g, '').slice(0, 4);
+        if (clean.length !== 4) return '';
+        const salted = `${clean}:masa-vault-pin-salt-2026`;
+        try {
+          if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(salted));
+            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+          }
+        } catch (e) {}
+        let h1 = 0x811c9dc5;
+        let h2 = 0x1b873593;
+        for (let i = 0; i < salted.length; i++) {
+          const ch = salted.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 0x01000193);
+          h2 = Math.imul(h2 ^ ch, 0x85ebca6b);
+        }
+        return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+      }
+
+      function getPinSessionKey() {
+        return `masa_pin_unlocked_${(state && state.pinHash) ? state.pinHash.slice(0, 16) : 'none'}`;
+      }
+
+      function isVaultLocked() {
+        if (!state || !state.pinHash) return false;
+        try {
+          if (window.sessionStorage && window.sessionStorage.getItem(getPinSessionKey()) === '1') {
+            return false;
+          }
+        } catch (e) {}
+        return true;
+      }
+
+      function updatePinDots() {
+        document.querySelectorAll('[data-pin-dot]').forEach((dot, idx) => {
+          if (idx < pinEntryBuffer.length) {
+            dot.className = 'w-3.5 h-3.5 rounded-full border-2 border-slime bg-slime slime-glow-sm transition-all duration-150';
+          } else {
+            dot.className = 'w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-150';
+          }
+        });
+      }
+
+      function renderPinLockState() {
+        const lockScreen = document.getElementById('pin-lock-screen');
+        const headerEl = document.querySelector('header');
+        const mainEl = document.querySelector('main');
+        const footerEl = document.querySelector('footer');
+        const hasPin = Boolean(state && state.pinHash);
+        const locked = isVaultLocked();
+
+        if (lockScreen) lockScreen.classList.toggle('hidden', !locked);
+        [headerEl, mainEl, footerEl].forEach(el => {
+          if (el) el.classList.toggle('invisible', locked);
+        });
+
+        const headerIcon = document.getElementById('header-pin-icon');
+        const headerLabel = document.getElementById('header-pin-label');
+        if (headerIcon && headerLabel) {
+          headerIcon.textContent = hasPin ? '🔒' : '🔓';
+          headerLabel.textContent = hasPin ? 'Lock Vault' : 'Set 4-Digit PIN';
+        }
+
+        const badge = document.getElementById('pin-status-badge');
+        const lockNowBtn = document.getElementById('btn-lock-now');
+        const removePinBtn = document.getElementById('btn-remove-pin');
+        if (badge) {
+          if (hasPin) {
+            badge.textContent = 'PIN Active ✓';
+            badge.className = 'px-2 py-0.5 rounded bg-slime/15 border border-slime/35 text-[10px] font-bold text-slime';
+          } else {
+            badge.textContent = 'Not Set';
+            badge.className = 'px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash';
+          }
+        }
+        if (lockNowBtn) lockNowBtn.classList.toggle('hidden', !hasPin);
+        if (removePinBtn) removePinBtn.classList.toggle('hidden', !hasPin);
+      }
+
+      function lockVaultNow() {
+        if (!state || !state.pinHash) return;
+        try {
+          if (window.sessionStorage) window.sessionStorage.removeItem(getPinSessionKey());
+        } catch (e) {}
+        pinEntryBuffer = '';
+        updatePinDots();
+        const errEl = document.getElementById('pin-error-msg');
+        if (errEl) errEl.textContent = '';
+        ['modal-expense', 'modal-due-edit', 'modal-recurring', 'modal-vault'].forEach(closeModal);
+        renderPinLockState();
+      }
+
+      async function handlePinDigitInput(digit) {
+        if (!isVaultLocked()) return;
+        if (pinEntryBuffer.length >= 4) return;
+        pinEntryBuffer += String(digit);
+        updatePinDots();
+
+        const errEl = document.getElementById('pin-error-msg');
+        if (errEl) errEl.textContent = '';
+
+        if (pinEntryBuffer.length === 4) {
+          const candidateHash = await hashPin(pinEntryBuffer);
+          if (candidateHash === state.pinHash) {
+            try {
+              if (window.sessionStorage) window.sessionStorage.setItem(getPinSessionKey(), '1');
+            } catch (e) {}
+            pinEntryBuffer = '';
+            updatePinDots();
+            renderPinLockState();
+            renderAll();
+            showToast('Vault Unlocked ✓');
+          } else {
+            const dotsRow = document.getElementById('pin-dots-row');
+            if (errEl) errEl.textContent = 'Incorrect PIN — Try Again';
+            if (dotsRow) {
+              dotsRow.classList.remove('pin-shake');
+              void dotsRow.offsetWidth;
+              dotsRow.classList.add('pin-shake');
+            }
+            setTimeout(() => {
+              pinEntryBuffer = '';
+              updatePinDots();
+            }, 420);
+          }
+        }
+      }
 
       // ---------------------------------------------------------------------
       // CORE FORMATTING, ESCAPING & UI UTILITIES
@@ -1024,6 +1247,7 @@
       function buildDefaultSeedState() {
         return {
           version: 9,
+          pinHash: '',
           activeMonth: '2026-12',
           carryoverEnabled: true,
           budgetCaps: {
@@ -1121,6 +1345,7 @@
         const defaults = buildDefaultSeedState();
         return {
           version: 9,
+          pinHash: typeof raw.pinHash === 'string' ? raw.pinHash : '',
           activeMonth: raw.activeMonth || raw.months[raw.months.length - 1].id,
           carryoverEnabled: raw.carryoverEnabled !== undefined ? Boolean(raw.carryoverEnabled) : true,
           budgetCaps: { ...defaults.budgetCaps, ...(raw.budgetCaps || {}) },
@@ -2435,9 +2660,9 @@
 
         const cloudScript = clone.querySelector('#embedded-cloud-config');
         if (cloudScript) {
+          // Never embed raw API keys in downloadable HTML so GitHub Secret Scanning stays clean
           const cloudPayload = {
             appId: resolvedAppId,
-            firebaseConfig: activeFirebaseConfig,
             defaultVaultKey: customSyncKey || 'ethan-masa-vault',
           };
           cloudScript.textContent = JSON.stringify(cloudPayload).replace(closeScriptRe, '<' + '\\/script>');
@@ -2550,7 +2775,66 @@
 
         document.getElementById('btn-open-vault').addEventListener('click', () => {
           renderVaultLinkUI();
+          renderPinLockState();
           openModal('modal-vault');
+        });
+
+        document.getElementById('btn-header-pin').addEventListener('click', () => {
+          if (state && state.pinHash) {
+            lockVaultNow();
+          } else {
+            renderVaultLinkUI();
+            renderPinLockState();
+            openModal('modal-vault');
+            setTimeout(() => {
+              const inp = document.getElementById('input-new-pin');
+              if (inp) inp.focus();
+            }, 60);
+          }
+        });
+
+        document.getElementById('btn-save-pin').addEventListener('click', async () => {
+          const inp = document.getElementById('input-new-pin');
+          const rawPin = String(inp ? inp.value : '').replace(/\D/g, '');
+          if (rawPin.length !== 4) {
+            showToast('Enter an exact 4-digit numeric PIN');
+            if (inp) inp.focus();
+            return;
+          }
+          const hashed = await hashPin(rawPin);
+          state.pinHash = hashed;
+          try {
+            if (window.sessionStorage) window.sessionStorage.setItem(getPinSessionKey(), '1');
+          } catch (e) {}
+          if (inp) inp.value = '';
+          renderPinLockState();
+          saveState('4-Digit MASA PIN saved! Download HTML to lock GitHub Pages.');
+        });
+
+        document.getElementById('btn-lock-now').addEventListener('click', lockVaultNow);
+
+        document.getElementById('btn-remove-pin').addEventListener('click', () => {
+          state.pinHash = '';
+          renderPinLockState();
+          saveState('Removed 4-Digit PIN lock');
+        });
+
+        document.querySelectorAll('[data-pin-key]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            handlePinDigitInput(btn.getAttribute('data-pin-key'));
+          });
+        });
+
+        document.getElementById('btn-pin-clear').addEventListener('click', () => {
+          pinEntryBuffer = '';
+          updatePinDots();
+          const errEl = document.getElementById('pin-error-msg');
+          if (errEl) errEl.textContent = '';
+        });
+
+        document.getElementById('btn-pin-back').addEventListener('click', () => {
+          pinEntryBuffer = pinEntryBuffer.slice(0, -1);
+          updatePinDots();
         });
 
         document.getElementById('btn-start-next-month').addEventListener('click', startNextMonthClone);
@@ -2889,6 +3173,20 @@
         });
 
         document.addEventListener('keydown', (e) => {
+          if (isVaultLocked()) {
+            if (/^[0-9]$/.test(e.key)) {
+              e.preventDefault();
+              handlePinDigitInput(e.key);
+            } else if (e.key === 'Backspace') {
+              e.preventDefault();
+              pinEntryBuffer = pinEntryBuffer.slice(0, -1);
+              updatePinDots();
+            } else if (e.key === 'Escape') {
+              pinEntryBuffer = '';
+              updatePinDots();
+            }
+            return;
+          }
           if (e.key === 'Escape') {
             ['modal-expense', 'modal-due-edit', 'modal-recurring', 'modal-vault'].forEach(closeModal);
           }
@@ -2930,6 +3228,7 @@
         populateCategorySelects();
         bindEvents();
         renderVaultLinkUI();
+        renderPinLockState();
         renderAll();
         initFirebaseCloudSync();
       }
