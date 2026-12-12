@@ -106,18 +106,165 @@
     .slime-glow-sm {
       box-shadow: 0 0 10px rgba(57, 255, 20, 0.16);
     }
-    .pin-btn {
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
+    @keyframes greenCloudGlow {
+      0%, 100% {
+        filter: sepia(1) saturate(650%) hue-rotate(65deg) brightness(1.15) drop-shadow(0 0 5px #39FF14) drop-shadow(0 0 11px rgba(57, 255, 20, 0.85));
+        transform: scale(1);
+      }
+      50% {
+        filter: sepia(1) saturate(750%) hue-rotate(65deg) brightness(1.28) drop-shadow(0 0 8px #39FF14) drop-shadow(0 0 18px rgba(57, 255, 20, 1));
+        transform: scale(1.08);
+      }
+    }
+    .green-cloud-active {
+      display: inline-block;
+      animation: greenCloudGlow 2.2s ease-in-out infinite;
+    }
+    .green-cloud-offline {
+      display: inline-block;
+      opacity: 0.45;
+      filter: grayscale(1);
     }
     @keyframes pinShake {
       0%, 100% { transform: translateX(0); }
-      20%, 60% { transform: translateX(-8px); }
-      40%, 80% { transform: translateX(8px); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
     }
     .pin-shake {
-      animation: pinShake 0.36s ease-in-out;
+      animation: pinShake 0.34s ease-in-out;
+    }
+    /* 4K HiDPI Animated & Thundering Green Bandana Hood Motion Engine (PIN Screen Only) */
+    .slime-hood-mask {
+      -webkit-mask-image: radial-gradient(ellipse 74% 78% at 50% 48%, #000 58%, transparent 98%);
+      mask-image: radial-gradient(ellipse 74% 78% at 50% 48%, #000 58%, transparent 98%);
+    }
+    .slime-hood-blend {
+      mix-blend-mode: screen;
+      pointer-events: none;
+      user-select: none;
+    }
+    .hood-4k-img {
+      image-rendering: auto;
+      backface-visibility: hidden;
+      transform: translateZ(0);
+    }
+    @keyframes hoodCinematicMotion {
+      0% {
+        transform: translate3d(0, 2px, 0) rotateY(-9deg) rotateX(4deg) rotateZ(-2.2deg) scale(0.99);
+      }
+      25% {
+        transform: translate3d(4px, -11px, 14px) rotateY(4deg) rotateX(-3deg) rotateZ(1.4deg) scale(1.045);
+      }
+      50% {
+        transform: translate3d(0, -16px, 22px) rotateY(9deg) rotateX(-5deg) rotateZ(2.2deg) scale(1.06);
+      }
+      75% {
+        transform: translate3d(-4px, -7px, 10px) rotateY(-4deg) rotateX(2deg) rotateZ(-1.4deg) scale(1.03);
+      }
+      100% {
+        transform: translate3d(0, 2px, 0) rotateY(-9deg) rotateX(4deg) rotateZ(-2.2deg) scale(0.99);
+      }
+    }
+    @keyframes hoodEnergyWave {
+      0%, 100% {
+        transform: scale(1.01) translate3d(0, 0, 0);
+        opacity: 0.22;
+        filter: blur(4px) brightness(1.4) saturate(1.8);
+      }
+      50% {
+        transform: scale(1.12) translate3d(0, -4px, 0);
+        opacity: 0.62;
+        filter: blur(11px) brightness(1.85) saturate(2.2);
+      }
+    }
+    @keyframes hoodSheenGlide {
+      0% {
+        transform: translateX(-140%) skewX(-24deg);
+        opacity: 0;
+      }
+      18% {
+        opacity: 0.55;
+      }
+      45% {
+        transform: translateX(145%) skewX(-24deg);
+        opacity: 0;
+      }
+      100% {
+        transform: translateX(145%) skewX(-24deg);
+        opacity: 0;
+      }
+    }
+    @keyframes hoodAmbientAura {
+      0%, 100% {
+        filter: drop-shadow(0 0 20px rgba(57, 255, 20, 0.42)) brightness(1.04) contrast(1.04);
+      }
+      50% {
+        filter: drop-shadow(0 0 38px rgba(57, 255, 20, 0.85)) brightness(1.16) contrast(1.08);
+      }
+    }
+    @keyframes hoodStrikeJolt {
+      0% {
+        filter: drop-shadow(0 0 60px rgba(220, 255, 220, 1)) brightness(1.65) saturate(1.35);
+        transform: translate3d(-3px, -5px, 0) scale(1.06) rotateZ(-1.5deg);
+      }
+      22% {
+        filter: drop-shadow(0 0 42px rgba(57, 255, 20, 0.95)) brightness(1.32);
+        transform: translate3d(3px, 2px, 0) scale(1.03) rotateZ(1.2deg);
+      }
+      48% {
+        filter: drop-shadow(0 0 52px rgba(187, 247, 208, 0.95)) brightness(1.48);
+        transform: translate3d(-2px, -2px, 0) scale(1.04);
+      }
+      100% {
+        filter: drop-shadow(0 0 22px rgba(57, 255, 20, 0.48)) brightness(1.04);
+        transform: translate3d(0, 0px, 0) scale(1) rotateZ(0deg);
+      }
+    }
+    @keyframes thunderUnlockBurst {
+      0% { opacity: 0; }
+      14% { opacity: 0.96; }
+      30% { opacity: 0.25; }
+      46% { opacity: 0.82; }
+      100% { opacity: 0; }
+    }
+    .hood-perspective {
+      perspective: 950px;
+    }
+    .hood-float-wrap {
+      transform-style: preserve-3d;
+      will-change: transform;
+      animation: hoodCinematicMotion 5.2s ease-in-out infinite;
+    }
+    .hood-3d-tilt {
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.12s ease-out;
+    }
+    .hood-energy-echo {
+      will-change: transform, opacity, filter;
+      animation: hoodEnergyWave 2.6s ease-in-out infinite;
+    }
+    .hood-sheen-bar {
+      background: linear-gradient(90deg, transparent 0%, rgba(187, 247, 208, 0.22) 40%, rgba(57, 255, 20, 0.52) 50%, rgba(187, 247, 208, 0.22) 60%, transparent 100%);
+      mix-blend-mode: screen;
+      animation: hoodSheenGlide 3.4s ease-in-out infinite;
+    }
+    .hood-thunder-pulse {
+      will-change: filter, transform;
+      animation: hoodAmbientAura 2.4s ease-in-out infinite;
+    }
+    .hood-strike-flash {
+      animation: hoodStrikeJolt 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+    }
+    .thunder-unlock-overlay {
+      background:
+        radial-gradient(circle at 50% 34%, rgba(235, 255, 230, 0.96) 0%, rgba(57, 255, 20, 0.56) 36%, rgba(4, 5, 4, 0.18) 78%);
+      mix-blend-mode: screen;
+    }
+    .thunder-unlock-active {
+      animation: thunderUnlockBurst 0.54s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -148,26 +295,96 @@
   <!-- ===================================================================== -->
   <!-- 4-DIGIT MASA PIN LOCK OVERLAY (VISIBLE FIRST ON EVERY PAGE LOAD)      -->
   <!-- ===================================================================== -->
-  <div id="pin-lock-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center p-4 select-none" style="background-color: #040504; background-image: radial-gradient(ellipse 65% 320px at 50% 15%, rgba(57, 255, 20, 0.12), #040504 75%);">
-    <div class="w-full max-w-xs flex flex-col items-center text-center space-y-5">
-      <!-- MASA Emblem -->
-      <div class="w-32 mx-auto">
-        <svg viewBox="0 0 340 184" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <g fill="#39FF14" font-family="Impact, 'Oswald', 'Arial Black', sans-serif" font-weight="900" font-size="112" letter-spacing="6">
-            <text x="170" y="138" text-anchor="middle" textLength="276" lengthAdjust="spacingAndGlyphs">NBA</text>
-          </g>
-          <g fill="#FFFFFF">
-            <path d="M185 8 L194 11 L189 25 L196 28 L192 34 L183 31 L180 38 L174 35 L180 20 Z" />
-            <path d="M177 31 L185 34 L175 72 L164 69 Z" />
-            <path d="M155 55 C150 55 146 59 146 65 C146 71 150 76 156 76 C162 76 167 71 167 65 C167 59 162 55 155 55 Z" />
-            <path d="M144 74 L171 71 L174 111 L143 112 Z" />
-            <path d="M145 77 L124 106 L116 117 L104 120 L113 122 L106 127 L116 126 L114 132 L121 126 L128 127 L126 120 L134 111 L150 88 Z" />
-            <path d="M145 107 L161 111 L112 154 L102 146 Z" />
-            <path d="M102 146 L114 154 L96 170 L78 170 L81 160 L95 155 Z" />
-            <path d="M157 109 L173 106 L238 148 L229 156 Z" />
-            <path d="M238 148 L229 156 L248 171 L266 162 L259 154 L246 154 Z" />
-          </g>
-        </svg>
+  <div id="pin-lock-screen" class="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center p-4 select-none" style="background-color: #040504;">
+    <!-- Real-Time 60FPS HiDPI/4K Procedural Fractal Lightning & Storm Ember Canvas -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+      <div id="pin-storm-sky" class="absolute inset-x-0 -top-12 h-[520px] transition-opacity duration-150" style="opacity: 0.32; background: radial-gradient(ellipse 68% 380px at 50% 22%, rgba(57, 255, 20, 0.36), rgba(22, 163, 74, 0.10) 48%, transparent 78%);"></div>
+      <canvas id="pin-storm-canvas" class="block w-full h-full slime-hood-blend"></canvas>
+    </div>
+
+    <div class="relative z-10 w-full max-w-xs flex flex-col items-center text-center space-y-4">
+      <!-- Dedicated 4K Moving & Thundering Green Bandana Hood Hero -->
+      <div class="hood-perspective relative w-64 h-64 sm:w-72 sm:h-72 mx-auto flex items-center justify-center">
+        <div id="pin-hood-tilt" class="hood-3d-tilt relative w-full h-full flex items-center justify-center">
+          <div class="hood-float-wrap relative w-full h-full flex items-center justify-center">
+            <div id="pin-hood-stage" class="relative w-full h-full slime-hood-mask hood-thunder-pulse flex items-center justify-center overflow-hidden">
+              <!-- Pulsing Neon Energy-Wave Echo Layer (auto-syncs with slime-hood.jpg / .png) -->
+              <img
+                id="pin-hood-echo-img"
+                src="slime-hood.jpg"
+                alt=""
+                aria-hidden="true"
+                class="hidden absolute inset-0 w-full h-full object-contain slime-hood-blend hood-energy-echo"
+              />
+              <!-- Main Full-Resolution Photo (slime-hood.jpg or slime-hood.png from your GitHub repo) -->
+              <img
+                id="pin-hood-main-img"
+                src="slime-hood.jpg"
+                alt="MASA Thundering Slime Hood"
+                decoding="sync"
+                fetchpriority="high"
+                class="relative z-10 w-full h-full object-contain slime-hood-blend hood-4k-img"
+                onload="const echo=document.getElementById('pin-hood-echo-img');if(echo){echo.src=this.currentSrc||this.src;echo.classList.remove('hidden');}"
+                onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='slime-hood.png';}else{this.classList.add('hidden');const echo=document.getElementById('pin-hood-echo-img');if(echo)echo.classList.add('hidden');const fb=document.getElementById('pin-hood-fallback-svg');if(fb)fb.classList.remove('hidden');}"
+              />
+              <!-- High-Precision Vector Fallback (only shown if slime-hood.jpg / .png is not uploaded in your repo yet) -->
+              <svg id="pin-hood-fallback-svg" viewBox="0 0 400 400" shape-rendering="geometricPrecision" class="hidden relative z-10 w-full h-full slime-hood-blend" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <defs>
+                  <linearGradient id="hood4kMain" x1="16%" y1="12%" x2="86%" y2="86%">
+                    <stop offset="0%" stop-color="#F7FEE7" />
+                    <stop offset="22%" stop-color="#86EFAC" />
+                    <stop offset="52%" stop-color="#39FF14" />
+                    <stop offset="82%" stop-color="#15803D" />
+                    <stop offset="100%" stop-color="#052E16" />
+                  </linearGradient>
+                  <linearGradient id="hood4kFold" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#052E16" />
+                    <stop offset="55%" stop-color="#22C55E" />
+                    <stop offset="100%" stop-color="#D9F99D" />
+                  </linearGradient>
+                  <radialGradient id="eye4kGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#FFFFFF" />
+                    <stop offset="32%" stop-color="#BBF7D0" />
+                    <stop offset="65%" stop-color="#39FF14" stop-opacity="0.78" />
+                    <stop offset="100%" stop-color="#39FF14" stop-opacity="0" />
+                  </radialGradient>
+                  <filter id="hood4kAura" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <g filter="url(#hood4kAura)">
+                  <path d="M214 58 C176 58 148 86 116 122 C96 144 82 158 84 166 C87 175 112 172 138 156 C160 142 182 120 202 104 C216 144 196 202 158 228 C206 244 274 242 326 224 C290 184 268 130 250 86 C242 66 230 58 214 58 Z" fill="url(#hood4kMain)" />
+                  <path d="M204 92 C230 108 242 152 232 204 C218 224 190 232 162 224 C194 196 210 146 204 92 Z" fill="url(#hood4kFold)" opacity="0.85" />
+                </g>
+                <path d="M198 106 C160 124 138 164 148 208 C172 218 198 210 212 184 C220 152 214 122 198 106 Z" fill="#040504" />
+                <g fill="none" stroke="#ECFCCB" stroke-linecap="round" opacity="0.68">
+                  <path d="M98 160 C128 140 162 108 196 76" stroke-width="2" stroke-dasharray="6 5" />
+                  <path d="M114 156 C138 136 168 112 194 88" stroke-width="1.2" opacity="0.7" />
+                  <path d="M238 92 C258 138 278 180 306 214" stroke-width="2" stroke-dasharray="5 5" />
+                  <path d="M178 224 C224 232 272 228 314 216" stroke-width="2.2" stroke-dasharray="7 5" />
+                  <path d="M214 214 C232 204 248 212 246 222 C244 228 226 226 218 218 M260 210 C274 198 292 204 290 214" stroke-width="1.6" />
+                </g>
+                <ellipse cx="176" cy="148" rx="22" ry="12" fill="url(#eye4kGlow)" />
+                <ellipse cx="176" cy="148" rx="8" ry="3.5" fill="#FFFFFF" />
+                <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#D1FAE5" stroke-width="11" stroke-linecap="round" stroke-dasharray="4 9" fill="none" opacity="0.88" />
+                <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#39FF14" stroke-width="15" stroke-linecap="round" stroke-dasharray="2 11" fill="none" opacity="0.28" />
+                <g transform="translate(184 306)">
+                  <rect x="0" y="0" width="40" height="32" rx="4" fill="#0B0E0B" stroke="#F3F4F6" stroke-width="2.4" />
+                  <text x="20" y="21" text-anchor="middle" fill="#FFFFFF" font-family="Oswald, Impact, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">NBA</text>
+                  <line x1="6" y1="26" x2="34" y2="26" stroke="#39FF14" stroke-width="1.8" />
+                </g>
+              </svg>
+              <!-- Moving Diagonal Neon Energy Sheen Sweeping Across the Bandana -->
+              <div class="pointer-events-none absolute inset-y-0 w-1/2 z-20 hood-sheen-bar" aria-hidden="true"></div>
+            </div>
+            <!-- Foreground Live Electric Arcs & Orbiting Sparks Over the Hood & Chain -->
+            <canvas id="pin-hood-fx-canvas" class="pointer-events-none absolute -inset-4 z-30 w-[calc(100%+2rem)] h-[calc(100%+2rem)] slime-hood-blend" aria-hidden="true"></canvas>
+          </div>
+        </div>
       </div>
 
       <div>
@@ -206,8 +423,11 @@
     </div>
   </div>
 
+  <!-- Full-Screen Thunder Flash Burst on Successful 4th PIN Digit -->
+  <div id="thunder-unlock-flash" class="pointer-events-none fixed inset-0 z-[120] opacity-0 thunder-unlock-overlay" aria-hidden="true"></div>
+
   <!-- ===================================================================== -->
-  <!-- CENTERED MASA TOUR HEADER (NBA LIVE SYNCED + TIME + STAGE LASERS)     -->
+  <!-- CENTERED MASA TOUR HEADER (LEFT CLOCK + RIGHT GREEN CLOUD + LOGO)     -->
   <!-- ===================================================================== -->
   <header id="app-header" class="hidden relative w-full border-b border-slime/15 overflow-hidden">
     <!-- Subtle Concert Stage Laser Spotlights Backdrop -->
@@ -219,63 +439,49 @@
       <div class="absolute bottom-0 inset-x-0 h-16 bg-gradient-to-t from-void via-void/60 to-transparent"></div>
     </div>
 
-    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-5 flex flex-col items-center text-center">
+    <!-- Top-Left Corner Live Time Pill -->
+    <div class="absolute top-3 left-3 sm:top-5 sm:left-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 border border-slime/35 slime-glow-sm">
+      <svg class="w-3.5 h-3.5 text-slime shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path>
+      </svg>
+      <span id="live-clock" class="text-[11px] font-semibold tabular-nums tracking-wider text-stark">--:--:--</span>
+    </div>
 
-      <!-- Top NBA Mini Logo Pill: LIVE SYNCED + Live Clock -->
-      <div class="mb-3 inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1 rounded-full bg-obsidian/90 border border-slime/35 slime-glow-sm">
-        <svg viewBox="0 0 340 184" class="w-7 h-auto block shrink-0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <g fill="#39FF14" font-family="Impact, 'Oswald', 'Arial Black', sans-serif" font-weight="900" font-size="112" letter-spacing="6">
-            <text x="170" y="138" text-anchor="middle" textLength="276" lengthAdjust="spacingAndGlyphs">NBA</text>
-          </g>
-          <g fill="#FFFFFF">
-            <path d="M185 8 L194 11 L189 25 L196 28 L192 34 L183 31 L180 38 L174 35 L180 20 Z" />
-            <path d="M177 31 L185 34 L175 72 L164 69 Z" />
-            <path d="M155 55 C150 55 146 59 146 65 C146 71 150 76 156 76 C162 76 167 71 167 65 C167 59 162 55 155 55 Z" />
-            <path d="M144 74 L171 71 L174 111 L143 112 Z" />
-            <path d="M145 77 L124 106 L116 117 L104 120 L113 122 L106 127 L116 126 L114 132 L121 126 L128 127 L126 120 L134 111 L150 88 Z" />
-            <path d="M145 107 L161 111 L112 154 L102 146 Z" />
-            <path d="M102 146 L114 154 L96 170 L78 170 L81 160 L95 155 Z" />
-            <path d="M157 109 L173 106 L238 148 L229 156 Z" />
-            <path d="M238 148 L229 156 L248 171 L266 162 L259 154 L246 154 Z" />
-          </g>
-        </svg>
-        <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-acid shrink-0"></span>
-        <span id="sync-status-text" class="font-tour text-[11px] uppercase tracking-[0.18em] text-acid">LOCAL SAVED</span>
-        <span class="text-ash/40">|</span>
-        <span id="live-clock" class="text-[11px] font-semibold tabular-nums text-stark">--:--:--</span>
-      </div>
+    <!-- Top-Right Corner Glowing Green Cloud Presence Pill -->
+    <button id="top-right-cloud-pill" type="button" title="100% Online · Click to copy synced device link"
+      class="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/40 hover:border-slime slime-glow-sm transition cursor-pointer">
+      <span id="top-right-cloud-emoji" class="green-cloud-offline text-sm leading-none" aria-hidden="true">☁️</span>
+      <span id="top-right-cloud-label" class="font-tour text-[11px] uppercase tracking-[0.16em] text-ash">OFFLINE</span>
+    </button>
 
-      <!-- Centered Balanced NBA YoungBoy Inline SVG Logo (140px mobile / 170px desktop) -->
-      <div class="w-[140px] sm:w-[170px] mx-auto flex items-center justify-center">
-        <svg viewBox="0 0 340 184" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NBA YoungBoy MASA Tour Logo">
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-6 pb-5 flex flex-col items-center text-center">
+
+      <!-- Centered Detailed NBA YoungBoy Inline SVG Logo -->
+      <div class="w-[190px] sm:w-[245px] mx-auto flex items-center justify-center">
+        <svg viewBox="0 0 640 360" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NBA YoungBoy MASA Tour Logo">
           <defs>
             <linearGradient id="slimeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
               <stop offset="0%" stop-color="#39FF14" />
               <stop offset="55%" stop-color="#22E536" />
               <stop offset="100%" stop-color="#16A34A" />
             </linearGradient>
-            <filter id="slimeBloom" x="-15%" y="-15%" width="130%" height="130%">
-              <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <filter id="slimeBloom" x="-12%" y="-12%" width="124%" height="124%">
+              <feGaussianBlur stdDeviation="5" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
           </defs>
-          <g fill="url(#slimeGrad)" filter="url(#slimeBloom)" font-family="Impact, 'Oswald', 'Arial Black', sans-serif" font-weight="900" font-size="112" letter-spacing="6">
-            <text x="170" y="138" text-anchor="middle" textLength="276" lengthAdjust="spacingAndGlyphs">NBA</text>
+          <!-- Bold Block N B A Letters -->
+          <g fill="url(#slimeGrad)" filter="url(#slimeBloom)">
+            <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+            <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+            <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
           </g>
-          <g fill="#FFFFFF">
-            <path d="M185 8 L194 11 L189 25 L196 28 L192 34 L183 31 L180 38 L174 35 L180 20 Z" />
-            <path d="M177 31 L185 34 L175 72 L164 69 Z" />
-            <path d="M155 55 C150 55 146 59 146 65 C146 71 150 76 156 76 C162 76 167 71 167 65 C167 59 162 55 155 55 Z" />
-            <path d="M144 74 L171 71 L174 111 L143 112 Z" />
-            <path d="M145 77 L124 106 L116 117 L104 120 L113 122 L106 127 L116 126 L114 132 L121 126 L128 127 L126 120 L134 111 L150 88 Z" />
-            <path d="M145 107 L161 111 L112 154 L102 146 Z" />
-            <path d="M102 146 L114 154 L96 170 L78 170 L81 160 L95 155 Z" />
-            <path d="M157 109 L173 106 L238 148 L229 156 Z" />
-            <path d="M238 148 L229 156 L248 171 L266 162 L259 154 L246 154 Z" />
-          </g>
+          <!-- Detailed White Silhouette -->
+          <path fill="#FFFFFF" d="M351 14 L357 18 L351 31 L354 34 L352 40 L359 46 L355 53 L352 56 L349 78 L344 102 L339 122 L335 136 L336 155 L338 175 L341 194 L341 210 L347 218 L352 225 L350 232 L377 246 L406 265 L434 283 L459 300 L456 305 L461 302 L468 299 L476 297 L474 301 L466 306 L473 309 L482 310 L495 307 L502 310 L499 317 L486 327 L471 338 L460 344 L454 335 L446 318 L428 310 L398 297 L366 282 L334 267 L308 255 L296 259 L272 271 L244 286 L218 302 L196 316 L198 321 L194 329 L181 336 L162 341 L144 340 L138 335 L141 329 L154 324 L169 320 L171 316 L177 317 L174 314 L176 310 L182 312 L180 306 L184 305 L188 311 L184 306 L201 294 L221 279 L242 262 L263 245 L283 231 L282 223 L285 213 L289 204 L287 190 L281 177 L269 188 L256 203 L243 218 L242 227 L239 228 L236 224 L232 232 L229 232 L232 224 L225 232 L222 231 L227 222 L219 228 L217 226 L223 219 L210 219 L209 217 L219 215 L234 211 L243 198 L252 184 L261 168 L268 154 L276 146 L285 141 L283 136 L280 132 L277 127 L275 122 L276 117 L277 112 L281 110 L284 106 L288 107 L292 104 L295 108 L300 107 L304 112 L309 116 L314 121 L317 128 L323 118 L329 98 L335 76 L340 53 L341 47 L337 42 L342 31 Z" />
         </svg>
       </div>
 
@@ -325,22 +531,6 @@
   <!-- MAIN DASHBOARD                                                        -->
   <!-- ===================================================================== -->
   <main id="app-main" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-
-    <!-- CLOUD ONLINE STATUS BAR -->
-    <section id="online-status-bar" class="masa-card rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-      <div class="flex items-center gap-2 min-w-0">
-        <span id="online-bar-badge" class="px-2 py-0.5 rounded bg-acid/15 border border-acid/40 text-[10px] font-tour uppercase tracking-widest text-acid shrink-0">LOCAL DEVICE ONLY</span>
-        <span id="online-bar-text" class="text-stark truncate">Saved on this browser only &bull; Connect free cloud sync so your phone &amp; laptop stay 100% online.</span>
-      </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <button id="btn-banner-go-online" type="button" class="px-3 py-1 rounded bg-slime hover:bg-slimeMid text-void text-[11px] font-bold transition slime-glow-sm">
-          ⚡ Go 100% Online
-        </button>
-        <button id="btn-quick-copy-invite" type="button" class="hidden px-2.5 py-1 rounded bg-void hover:bg-surface border border-slime/35 text-[11px] font-semibold text-slime transition">
-          Copy Synced Device Link
-        </button>
-      </div>
-    </section>
 
     <!-- 0. MONTH TABS & START NEXT MONTH CLONE BAR -->
     <section class="masa-card rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1242,6 +1432,9 @@
       let firestoreDocRef = null;
       let unsubscribeSnapshot = null;
       let isApplyingRemoteSnapshot = false;
+      const sessionClientId = 'dev-' + Math.random().toString(36).slice(2, 10);
+      let presenceHeartbeatTimer = null;
+      let activeOnlineCount = 1;
       let undoSnapshot = null;
       let undoTimer = null;
 
@@ -1249,6 +1442,284 @@
       let chartDoughnut = null;
       let chartTrend = null;
       const counterAnimations = new Map();
+
+      // ---------------------------------------------------------------------
+      // 60FPS HiDPI / 4K PROCEDURAL FRACTAL LIGHTNING & STORM EMBER ENGINE
+      // ---------------------------------------------------------------------
+      let stormAnimFrame = null;
+      let stormBolts = [];
+      let hoodArcs = [];
+      let stormEmbers = [];
+      let stormNextStrikeAt = 0;
+      let hoodNextArcAt = 0;
+      let stormCanvasWidth = 0;
+      let stormCanvasHeight = 0;
+      let hoodFxWidth = 0;
+      let hoodFxHeight = 0;
+      let tiltTargetX = 0;
+      let tiltTargetY = 0;
+      let tiltCurrentX = 0;
+      let tiltCurrentY = 0;
+
+      function resizePinStormCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const canvas = document.getElementById('pin-storm-canvas');
+        if (canvas) {
+          stormCanvasWidth = window.innerWidth;
+          stormCanvasHeight = window.innerHeight;
+          canvas.width = Math.floor(stormCanvasWidth * dpr);
+          canvas.height = Math.floor(stormCanvasHeight * dpr);
+          const ctx = canvas.getContext('2d');
+          if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        const fxCanvas = document.getElementById('pin-hood-fx-canvas');
+        if (fxCanvas) {
+          const rect = fxCanvas.getBoundingClientRect();
+          hoodFxWidth = Math.max(260, Math.floor(rect.width || 300));
+          hoodFxHeight = Math.max(260, Math.floor(rect.height || 300));
+          fxCanvas.width = Math.floor(hoodFxWidth * dpr);
+          fxCanvas.height = Math.floor(hoodFxHeight * dpr);
+          const fxCtx = fxCanvas.getContext('2d');
+          if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
+
+      function seedStormEmbers() {
+        stormEmbers = [];
+        const count = Math.min(48, Math.max(24, Math.floor(window.innerWidth / 28)));
+        for (let i = 0; i < count; i++) {
+          stormEmbers.push({
+            x: Math.random() * (stormCanvasWidth || window.innerWidth),
+            y: Math.random() * (stormCanvasHeight || window.innerHeight),
+            vx: (Math.random() - 0.5) * 0.45,
+            vy: -(0.35 + Math.random() * 0.85),
+            r: 0.9 + Math.random() * 2.1,
+            alpha: 0.2 + Math.random() * 0.65,
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+      }
+
+      function buildFractalPath(x1, y1, x2, y2, displace, depth) {
+        if (depth <= 0) {
+          return [{ x: x1, y: y1 }, { x: x2, y: y2 }];
+        }
+        const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * displace;
+        const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * displace * 0.6;
+        const left = buildFractalPath(x1, y1, midX, midY, displace * 0.55, depth - 1);
+        const right = buildFractalPath(midX, midY, x2, y2, displace * 0.55, depth - 1);
+        return left.slice(0, -1).concat(right);
+      }
+
+      function spawnHoodElectricArc(intense = false) {
+        const w = hoodFxWidth || 300;
+        const h = hoodFxHeight || 300;
+        // Crackle across the bandana crown, shoulders, and glowing chain area
+        const x1 = w * (0.22 + Math.random() * 0.56);
+        const y1 = h * (0.12 + Math.random() * 0.36);
+        const x2 = w * (0.18 + Math.random() * 0.64);
+        const y2 = h * (0.45 + Math.random() * 0.42);
+        hoodArcs.push({
+          points: buildFractalPath(x1, y1, x2, y2, intense ? 36 : 24, 4),
+          life: 1,
+          decay: intense ? 0.045 : 0.065 + Math.random() * 0.03,
+          width: intense ? 2.1 : 1.35 + Math.random() * 0.6,
+        });
+      }
+
+      function triggerHoodStrikePulse() {
+        const hoodEl = document.getElementById('pin-hood-stage');
+        const skyEl = document.getElementById('pin-storm-sky');
+        spawnHoodElectricArc(true);
+        if (hoodEl) {
+          hoodEl.classList.remove('hood-strike-flash');
+          void hoodEl.offsetWidth;
+          hoodEl.classList.add('hood-strike-flash');
+          setTimeout(() => hoodEl.classList.remove('hood-strike-flash'), 440);
+        }
+        if (skyEl) {
+          skyEl.style.opacity = '0.9';
+          setTimeout(() => {
+            skyEl.style.opacity = '0.32';
+          }, 180);
+        }
+      }
+
+      function spawnLightningBolt(burstMode = false) {
+        const w = stormCanvasWidth || window.innerWidth;
+        const h = stormCanvasHeight || window.innerHeight;
+        const centerX = w * 0.5;
+        const hoodY = Math.min(h * 0.28, 250);
+
+        const fromSide = Math.random();
+        let startX;
+        let startY = -12;
+        if (fromSide < 0.35) {
+          startX = centerX - (110 + Math.random() * Math.min(340, w * 0.34));
+        } else if (fromSide < 0.7) {
+          startX = centerX + (110 + Math.random() * Math.min(340, w * 0.34));
+        } else {
+          startX = centerX + (Math.random() - 0.5) * 220;
+        }
+
+        const endX = centerX + (Math.random() - 0.5) * (burstMode ? 320 : 190);
+        const endY = hoodY + (Math.random() - 0.15) * 180;
+
+        const mainPoints = buildFractalPath(startX, startY, endX, endY, Math.min(130, w * 0.14), 5);
+        const branches = [];
+        const branchCount = burstMode ? 4 : 2 + Math.floor(Math.random() * 2);
+        for (let b = 0; b < branchCount; b++) {
+          const anchorIdx = Math.floor(mainPoints.length * (0.22 + Math.random() * 0.55));
+          const anchor = mainPoints[anchorIdx];
+          if (!anchor) continue;
+          const bx = anchor.x + (Math.random() - 0.5) * 210;
+          const by = anchor.y + 50 + Math.random() * 140;
+          branches.push(buildFractalPath(anchor.x, anchor.y, bx, by, 45, 3));
+        }
+
+        stormBolts.push({
+          main: mainPoints,
+          branches,
+          life: 1,
+          decay: burstMode ? 0.028 : 0.042 + Math.random() * 0.025,
+          width: burstMode ? 3.4 : 2.2 + Math.random() * 1.4,
+        });
+
+        triggerHoodStrikePulse();
+      }
+
+      function drawBoltSegments(ctx, points, strokeStyle, lineWidth, shadowBlur) {
+        if (!points || points.length < 2) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) {
+          ctx.lineTo(points[i].x, points[i].y);
+        }
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = '#39FF14';
+        ctx.shadowBlur = shadowBlur;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function renderPinStormFrame(now) {
+        if (sessionUnlocked) {
+          stormAnimFrame = null;
+          return;
+        }
+        const canvas = document.getElementById('pin-storm-canvas');
+        const ctx = canvas ? canvas.getContext('2d') : null;
+        if (!ctx) return;
+
+        ctx.clearRect(0, 0, stormCanvasWidth, stormCanvasHeight);
+
+        // Smooth interactive 3D pointer tilt on the hood wrapper
+        tiltCurrentX += (tiltTargetX - tiltCurrentX) * 0.12;
+        tiltCurrentY += (tiltTargetY - tiltCurrentY) * 0.12;
+        const tiltEl = document.getElementById('pin-hood-tilt');
+        if (tiltEl) {
+          tiltEl.style.transform = `rotateX(${tiltCurrentX.toFixed(2)}deg) rotateY(${tiltCurrentY.toFixed(2)}deg)`;
+        }
+
+        // 1. Update & render drifting neon slime storm embers
+        for (let i = 0; i < stormEmbers.length; i++) {
+          const p = stormEmbers[i];
+          p.x += p.vx + Math.sin(now * 0.0015 + p.phase) * 0.25;
+          p.y += p.vy;
+          if (p.y < -12) {
+            p.y = stormCanvasHeight + 12;
+            p.x = Math.random() * stormCanvasWidth;
+          }
+          if (p.x < -12) p.x = stormCanvasWidth + 12;
+          if (p.x > stormCanvasWidth + 12) p.x = -12;
+
+          const twinkle = 0.55 + 0.45 * Math.sin(now * 0.004 + p.phase);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(57, 255, 20, ${(p.alpha * twinkle).toFixed(3)})`;
+          ctx.shadowColor = '#39FF14';
+          ctx.shadowBlur = 10;
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+
+        // 2. Spawn live fractal lightning strikes continuously every 0.85s - 2.1s
+        if (now >= stormNextStrikeAt) {
+          spawnLightningBolt(false);
+          if (Math.random() < 0.45) {
+            setTimeout(() => {
+              if (!sessionUnlocked) spawnLightningBolt(false);
+            }, 95);
+          }
+          stormNextStrikeAt = now + 850 + Math.random() * 1250;
+        }
+
+        // 3. Render active background fractal bolts with 3-layer plasma glow
+        for (let i = stormBolts.length - 1; i >= 0; i--) {
+          const bolt = stormBolts[i];
+          const flicker = bolt.life > 0.55 ? (Math.random() > 0.22 ? 1 : 0.45) : 1;
+          const a = Math.max(0, bolt.life * flicker);
+
+          drawBoltSegments(ctx, bolt.main, `rgba(57, 255, 20, ${(a * 0.55).toFixed(3)})`, bolt.width * 3.1, 22);
+          drawBoltSegments(ctx, bolt.main, `rgba(134, 239, 172, ${(a * 0.88).toFixed(3)})`, bolt.width * 1.35, 10);
+          drawBoltSegments(ctx, bolt.main, `rgba(255, 255, 255, ${(a * 0.98).toFixed(3)})`, Math.max(0.9, bolt.width * 0.55), 4);
+
+          for (let b = 0; b < bolt.branches.length; b++) {
+            drawBoltSegments(ctx, bolt.branches[b], `rgba(57, 255, 20, ${(a * 0.52).toFixed(3)})`, bolt.width * 1.3, 12);
+            drawBoltSegments(ctx, bolt.branches[b], `rgba(240, 255, 240, ${(a * 0.78).toFixed(3)})`, 0.9, 3);
+          }
+
+          bolt.life -= bolt.decay;
+          if (bolt.life <= 0) {
+            stormBolts.splice(i, 1);
+          }
+        }
+
+        // 4. Foreground electric arcs crackling directly across the hood & chain
+        const fxCanvas = document.getElementById('pin-hood-fx-canvas');
+        const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
+        if (fxCtx) {
+          fxCtx.clearRect(0, 0, hoodFxWidth, hoodFxHeight);
+          if (now >= hoodNextArcAt) {
+            spawnHoodElectricArc(false);
+            hoodNextArcAt = now + 520 + Math.random() * 820;
+          }
+          for (let i = hoodArcs.length - 1; i >= 0; i--) {
+            const arc = hoodArcs[i];
+            const a = Math.max(0, arc.life);
+            drawBoltSegments(fxCtx, arc.points, `rgba(57, 255, 20, ${(a * 0.65).toFixed(3)})`, arc.width * 2.5, 14);
+            drawBoltSegments(fxCtx, arc.points, `rgba(255, 255, 255, ${(a * 0.95).toFixed(3)})`, Math.max(0.7, arc.width * 0.55), 4);
+            arc.life -= arc.decay;
+            if (arc.life <= 0) hoodArcs.splice(i, 1);
+          }
+        }
+
+        stormAnimFrame = requestAnimationFrame(renderPinStormFrame);
+      }
+
+      function startPinStorm() {
+        resizePinStormCanvas();
+        if (!stormEmbers.length) seedStormEmbers();
+        if (!stormAnimFrame) {
+          stormNextStrikeAt = performance.now() + 260;
+          hoodNextArcAt = performance.now() + 180;
+          stormAnimFrame = requestAnimationFrame(renderPinStormFrame);
+        }
+      }
+
+      function stopPinStorm() {
+        if (stormAnimFrame) {
+          cancelAnimationFrame(stormAnimFrame);
+          stormAnimFrame = null;
+        }
+        stormBolts = [];
+        hoodArcs = [];
+      }
 
       // ---------------------------------------------------------------------
       // DATA MIGRATION & LOCAL / EMBEDDED STORAGE
@@ -1377,96 +1848,140 @@
       // 100% ONLINE CLOUD SYNC (FIRESTORE + #sync= DEVICE LINK)
       // ---------------------------------------------------------------------
       function parseFirebaseConfigInput(rawInput) {
-        const str = String(rawInput || '').trim();
-        if (!str) return null;
+        const text = String(rawInput || '').trim();
+        if (!text) return null;
         try {
-          const parsed = JSON.parse(str);
-          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+          const direct = JSON.parse(text);
+          if (direct && direct.apiKey && direct.projectId) return direct;
         } catch (_) {}
 
-        // Extract key-value pairs from JS object snippet
-        const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
-        const extracted = {};
-        keys.forEach((k) => {
-          const re = new RegExp(k + '\\s*:\\s*["\']([^"\']+)["\']');
-          const m = str.match(re);
-          if (m && m[1]) extracted[k] = m[1];
-        });
-        if (extracted.apiKey && extracted.projectId) return extracted;
+        const startIdx = text.indexOf('{');
+        const endIdx = text.lastIndexOf('}');
+        if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) return null;
+
+        let objLiteral = text.slice(startIdx, endIdx + 1);
+        objLiteral = objLiteral
+          .replace(/\/\/.*$/gm, '')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
+          .replace(/'([^']*)'/g, '"$1"')
+          .replace(/,\s*([}\]])/g, '$1');
+
+        try {
+          const parsed = JSON.parse(objLiteral);
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        } catch (_) {}
         return null;
       }
 
       function encodeSyncPayload(configObj, roomId) {
-        const payload = JSON.stringify({ c: configObj, r: roomId || DEFAULT_VAULT_ROOM });
-        return btoa(unescape(encodeURIComponent(payload)));
+        try {
+          const jsonStr = JSON.stringify({
+            config: configObj,
+            room: roomId || DEFAULT_VAULT_ROOM,
+          });
+          return btoa(unescape(encodeURIComponent(jsonStr)));
+        } catch (_) {
+          return '';
+        }
       }
 
-      function decodeSyncPayload(encoded) {
+      function decodeSyncPayload(encodedStr) {
         try {
-          const json = decodeURIComponent(escape(atob(encoded)));
-          const parsed = JSON.parse(json);
-          if (parsed && parsed.c && parsed.c.apiKey && parsed.c.projectId) {
-            return { config: parsed.c, room: parsed.r || DEFAULT_VAULT_ROOM };
+          const jsonStr = decodeURIComponent(escape(atob(String(encodedStr || '').trim())));
+          const parsed = JSON.parse(jsonStr);
+          if (parsed && parsed.config && parsed.config.apiKey && parsed.config.projectId) {
+            return {
+              config: parsed.config,
+              room: String(parsed.room || DEFAULT_VAULT_ROOM).replace(/[^a-zA-Z0-9_-]/g, '') || DEFAULT_VAULT_ROOM,
+            };
           }
-        } catch (_) {}
-        return null;
+          return null;
+        } catch (_) {
+          return null;
+        }
       }
 
       function updateUrlHashSyncState() {
         if (!activeCloudConfig) return;
+        const encoded = encodeSyncPayload(activeCloudConfig, activeVaultRoom);
+        if (!encoded) return;
         try {
-          const encoded = encodeSyncPayload(activeCloudConfig, activeVaultRoom);
           history.replaceState(null, '', '#sync=' + encoded);
+        } catch (_) {
+          window.location.hash = 'sync=' + encoded;
+        }
+      }
+
+      function updateCloudSyncBadge(connected, label, activeCount = activeOnlineCount) {
+        const badge = document.getElementById('cloud-sync-badge');
+        const disconnectBtn = document.getElementById('btn-disconnect-cloud');
+        const cornerPill = document.getElementById('top-right-cloud-pill');
+        const cornerEmoji = document.getElementById('top-right-cloud-emoji');
+        const cornerLabel = document.getElementById('top-right-cloud-label');
+
+        if (connected) {
+          if (badge) {
+            badge.textContent = label || '100% Online';
+            badge.className = 'px-2 py-0.5 rounded bg-slime/15 border border-slime/40 text-[10px] font-bold text-slime';
+          }
+          if (disconnectBtn) disconnectBtn.classList.remove('hidden');
+          if (cornerPill && cornerEmoji && cornerLabel) {
+            cornerPill.className =
+              'absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/50 hover:border-slime slime-glow-sm transition cursor-pointer';
+            cornerPill.title = `${label || '100% Online'} · Click to copy synced device link`;
+            cornerEmoji.className = 'green-cloud-active text-sm leading-none';
+            cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-slime';
+            cornerLabel.textContent = activeCount > 1 ? `LIVE · ${activeCount} ON` : 'LIVE';
+          }
+        } else {
+          if (badge) {
+            badge.textContent = label || 'Not Connected';
+            badge.className = 'px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash';
+          }
+          if (disconnectBtn) disconnectBtn.classList.add('hidden');
+          if (cornerPill && cornerEmoji && cornerLabel) {
+            cornerPill.className =
+              'absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/20 hover:border-slime/50 transition cursor-pointer';
+            cornerPill.title = 'Local Only · Click to connect 100% Online sync';
+            cornerEmoji.className = 'green-cloud-offline text-sm leading-none';
+            cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-ash';
+            cornerLabel.textContent = 'OFFLINE';
+          }
+        }
+      }
+
+      async function sendPresencePing() {
+        if (!firestoreDocRef) return;
+        try {
+          await setDoc(
+            firestoreDocRef,
+            { presence: { [sessionClientId]: Date.now() } },
+            { merge: true }
+          );
         } catch (_) {}
       }
 
-      function updateCloudSyncBadge(connected, label) {
-        const badge = document.getElementById('cloud-sync-badge');
-        const disconnectBtn = document.getElementById('btn-disconnect-cloud');
-        const syncDot = document.getElementById('sync-status-dot');
-        const syncText = document.getElementById('sync-status-text');
-        const barBadge = document.getElementById('online-bar-badge');
-        const barText = document.getElementById('online-bar-text');
-        const barGoBtn = document.getElementById('btn-banner-go-online');
-        const barCopyBtn = document.getElementById('btn-quick-copy-invite');
-
-        if (badge) {
-          badge.textContent = label || (connected ? `100% Online · ${activeVaultRoom}` : 'Local Only');
-          badge.className = connected
-            ? 'px-2 py-0.5 rounded bg-slime/15 border border-slime/35 text-[10px] font-bold text-slime'
-            : 'px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash';
-        }
-        if (disconnectBtn) {
-          disconnectBtn.classList.toggle('hidden', !connected);
-        }
-        if (syncDot && syncText) {
-          syncDot.className = connected
-            ? 'w-2 h-2 rounded-full bg-slime animate-pulse shrink-0'
-            : 'w-2 h-2 rounded-full bg-acid shrink-0';
-          syncText.textContent = connected ? '100% ONLINE' : 'LOCAL SAVED';
-          syncText.className = connected
-            ? 'font-tour text-[11px] uppercase tracking-[0.18em] text-slime'
-            : 'font-tour text-[11px] uppercase tracking-[0.18em] text-acid';
-        }
-        if (barBadge && barText) {
-          if (connected) {
-            barBadge.textContent = '100% ONLINE · LIVE SYNCED';
-            barBadge.className = 'px-2 py-0.5 rounded bg-slime/15 border border-slime/35 text-[10px] font-tour uppercase tracking-widest text-slime shrink-0';
-            barText.textContent = `Connected to Room "${activeVaultRoom}" • Every edit syncs live across your devices.`;
-          } else {
-            barBadge.textContent = 'LOCAL DEVICE ONLY';
-            barBadge.className = 'px-2 py-0.5 rounded bg-acid/15 border border-acid/40 text-[10px] font-tour uppercase tracking-widest text-acid shrink-0';
-            barText.textContent = 'Saved on this browser only • Connect free cloud sync so your phone & laptop stay 100% online.';
-          }
-        }
-        if (barGoBtn) barGoBtn.classList.toggle('hidden', connected);
-        if (barCopyBtn) barCopyBtn.classList.toggle('hidden', !connected);
+      function startPresenceHeartbeat() {
+        if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
+        sendPresencePing();
+        presenceHeartbeatTimer = setInterval(() => {
+          if (!document.hidden) sendPresencePing();
+        }, 25000);
       }
 
       async function pushStateToCloud() {
         if (!firestoreDocRef || isApplyingRemoteSnapshot) return;
         try {
-          await setDoc(firestoreDocRef, { payload: JSON.stringify(state), updatedAt: state.updatedAt }, { merge: true });
+          await setDoc(
+            firestoreDocRef,
+            {
+              payload: JSON.stringify(state),
+              updatedAt: state.updatedAt,
+              presence: { [sessionClientId]: Date.now() },
+            },
+            { merge: true }
+          );
         } catch (err) {
           console.warn('Firestore write warning:', err);
         }
@@ -1503,7 +2018,9 @@
           } catch (_) {}
 
           updateUrlHashSyncState();
-          updateCloudSyncBadge(true, `100% Online · ${cleanRoom}`);
+          activeOnlineCount = 1;
+          updateCloudSyncBadge(true, `100% Online · ${cleanRoom}`, activeOnlineCount);
+          startPresenceHeartbeat();
 
           if (pushLocalFirst) {
             await pushStateToCloud();
@@ -1517,7 +2034,17 @@
                 return;
               }
               const data = snap.data();
-              if (!data || !data.payload) return;
+              if (!data) return;
+
+              // Count active screens on the sheet within last 65 seconds
+              if (data.presence && typeof data.presence === 'object') {
+                const cutoff = Date.now() - 65000;
+                const count = Object.values(data.presence).filter((ts) => Number(ts) >= cutoff).length;
+                activeOnlineCount = Math.max(1, count);
+                updateCloudSyncBadge(true, `100% Online · ${cleanRoom}`, activeOnlineCount);
+              }
+
+              if (!data.payload) return;
               try {
                 const remoteState = migrateLegacyBackup(JSON.parse(data.payload));
                 if (remoteState && (remoteState.updatedAt || 0) > (state.updatedAt || 0)) {
@@ -1618,6 +2145,7 @@
 
       function unlockDashboardUI() {
         sessionUnlocked = true;
+        stopPinStorm();
         pinBuffer = '';
         updatePinDots();
         const lockScreen = document.getElementById('pin-lock-screen');
@@ -1645,6 +2173,20 @@
         if (main) main.classList.add('hidden');
         if (footer) footer.classList.add('hidden');
         if (lockScreen) lockScreen.classList.remove('hidden');
+        startPinStorm();
+      }
+
+      function triggerThunderUnlockFlash() {
+        spawnLightningBolt(true);
+        spawnLightningBolt(true);
+        const flashEl = document.getElementById('thunder-unlock-flash');
+        if (!flashEl) return;
+        flashEl.classList.remove('thunder-unlock-active');
+        void flashEl.offsetWidth;
+        flashEl.classList.add('thunder-unlock-active');
+        setTimeout(() => {
+          flashEl.classList.remove('thunder-unlock-active');
+        }, 560);
       }
 
       function handlePinDigit(digit) {
@@ -1662,7 +2204,8 @@
           const enteredHash = hashPin(pinBuffer);
           const expectedHash = state.pinHash || DEFAULT_PIN_HASH;
           if (enteredHash === expectedHash) {
-            setTimeout(() => unlockDashboardUI(), 90);
+            triggerThunderUnlockFlash();
+            setTimeout(() => unlockDashboardUI(), 110);
           } else {
             const dotsRow = document.getElementById('pin-dots-row');
             if (dotsRow) {
@@ -2732,6 +3275,25 @@
           }
         });
 
+        // Interactive 3D Parallax Tilt on PIN Lock Screen (Mouse + Touch)
+        function updateHoodTilt(clientX, clientY) {
+          if (sessionUnlocked) return;
+          const nx = (clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+          const ny = (clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+          tiltTargetY = Math.max(-16, Math.min(16, nx * 16));
+          tiltTargetX = Math.max(-12, Math.min(12, -ny * 12));
+        }
+        window.addEventListener('mousemove', (e) => updateHoodTilt(e.clientX, e.clientY), { passive: true });
+        window.addEventListener('touchmove', (e) => {
+          if (e.touches && e.touches[0]) {
+            updateHoodTilt(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: true });
+        window.addEventListener('mouseleave', () => {
+          tiltTargetX = 0;
+          tiltTargetY = 0;
+        });
+
         // Lock screen button
         document.getElementById('btn-header-lock')?.addEventListener('click', lockDashboardUI);
         document.getElementById('btn-lock-now')?.addEventListener('click', () => {
@@ -2765,7 +3327,6 @@
         document.getElementById('btn-ledger-copy-pending')?.addEventListener('click', copyPendingRequest);
         document.getElementById('btn-open-recurring')?.addEventListener('click', () => openModal('modal-recurring'));
         document.getElementById('btn-start-next-month')?.addEventListener('click', startNextMonthClone);
-        document.getElementById('btn-quick-copy-invite')?.addEventListener('click', copyMultiUserInviteLink);
         document.getElementById('btn-copy-invite-link')?.addEventListener('click', copyMultiUserInviteLink);
 
         function openOnlineSetupModal() {
@@ -2774,7 +3335,16 @@
           openModal('modal-vault');
         }
         document.getElementById('btn-open-vault')?.addEventListener('click', openOnlineSetupModal);
-        document.getElementById('btn-banner-go-online')?.addEventListener('click', openOnlineSetupModal);
+        document.getElementById('top-right-cloud-pill')?.addEventListener('click', () => {
+          if (activeCloudConfig) {
+            copyMultiUserInviteLink();
+          } else {
+            openOnlineSetupModal();
+          }
+        });
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && activeCloudConfig) sendPresencePing();
+        });
 
         // Connect / Disconnect Live Firestore Sync
         document.getElementById('btn-connect-cloud')?.addEventListener('click', async () => {
@@ -2797,6 +3367,10 @@
           if (unsubscribeSnapshot) {
             unsubscribeSnapshot();
             unsubscribeSnapshot = null;
+          }
+          if (presenceHeartbeatTimer) {
+            clearInterval(presenceHeartbeatTimer);
+            presenceHeartbeatTimer = null;
           }
           activeCloudConfig = null;
           firestoreDocRef = null;
@@ -3181,6 +3755,13 @@
         startLiveClock();
         initCloudSyncFromHashOrStorage();
         updatePinDots();
+        window.addEventListener('resize', () => {
+          if (!sessionUnlocked) {
+            resizePinStormCanvas();
+            seedStormEmbers();
+          }
+        });
+        startPinStorm();
       }
 
       if (document.readyState === 'loading') {
@@ -3188,6 +3769,9 @@
       } else {
         init();
       }
+      window.addEventListener('load', () => {
+        if (!sessionUnlocked) startPinStorm();
+      });
     })();
   </script>
 </body>
