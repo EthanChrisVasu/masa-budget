@@ -135,10 +135,10 @@
     .pin-shake {
       animation: pinShake 0.34s ease-in-out;
     }
-    /* 4K HiDPI Animated & Thundering Green Bandana Hood Motion Engine (PIN Screen Only) */
-    .slime-hood-mask {
-      -webkit-mask-image: radial-gradient(ellipse 74% 78% at 50% 48%, #000 58%, transparent 98%);
-      mask-image: radial-gradient(ellipse 74% 78% at 50% 48%, #000 58%, transparent 98%);
+    /* Seamless Zero-Box Animated & Thundering Green Bandana Hood (PIN Screen Only) */
+    .slime-hood-vignette {
+      -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, #000 52%, transparent 94%);
+      mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, #000 52%, transparent 94%);
     }
     .slime-hood-blend {
       mix-blend-mode: screen;
@@ -148,78 +148,29 @@
     .hood-4k-img {
       image-rendering: auto;
       backface-visibility: hidden;
-      transform: translateZ(0);
     }
-    @keyframes hoodCinematicMotion {
-      0% {
-        transform: translate3d(0, 2px, 0) rotateY(-9deg) rotateX(4deg) rotateZ(-2.2deg) scale(0.99);
-      }
-      25% {
-        transform: translate3d(4px, -11px, 14px) rotateY(4deg) rotateX(-3deg) rotateZ(1.4deg) scale(1.045);
-      }
-      50% {
-        transform: translate3d(0, -16px, 22px) rotateY(9deg) rotateX(-5deg) rotateZ(2.2deg) scale(1.06);
-      }
-      75% {
-        transform: translate3d(-4px, -7px, 10px) rotateY(-4deg) rotateX(2deg) rotateZ(-1.4deg) scale(1.03);
-      }
-      100% {
-        transform: translate3d(0, 2px, 0) rotateY(-9deg) rotateX(4deg) rotateZ(-2.2deg) scale(0.99);
-      }
-    }
-    @keyframes hoodEnergyWave {
+    @keyframes hoodSeamlessFloat {
       0%, 100% {
-        transform: scale(1.01) translate3d(0, 0, 0);
-        opacity: 0.22;
-        filter: blur(4px) brightness(1.4) saturate(1.8);
+        transform: translate3d(0, 2px, 0) scale(1) rotate(-1deg);
+        filter: brightness(1.04) contrast(1.12);
       }
       50% {
-        transform: scale(1.12) translate3d(0, -4px, 0);
-        opacity: 0.62;
-        filter: blur(11px) brightness(1.85) saturate(2.2);
-      }
-    }
-    @keyframes hoodSheenGlide {
-      0% {
-        transform: translateX(-140%) skewX(-24deg);
-        opacity: 0;
-      }
-      18% {
-        opacity: 0.55;
-      }
-      45% {
-        transform: translateX(145%) skewX(-24deg);
-        opacity: 0;
-      }
-      100% {
-        transform: translateX(145%) skewX(-24deg);
-        opacity: 0;
-      }
-    }
-    @keyframes hoodAmbientAura {
-      0%, 100% {
-        filter: drop-shadow(0 0 20px rgba(57, 255, 20, 0.42)) brightness(1.04) contrast(1.04);
-      }
-      50% {
-        filter: drop-shadow(0 0 38px rgba(57, 255, 20, 0.85)) brightness(1.16) contrast(1.08);
+        transform: translate3d(0, -10px, 0) scale(1.045) rotate(1deg);
+        filter: brightness(1.14) contrast(1.16);
       }
     }
     @keyframes hoodStrikeJolt {
       0% {
-        filter: drop-shadow(0 0 60px rgba(220, 255, 220, 1)) brightness(1.65) saturate(1.35);
-        transform: translate3d(-3px, -5px, 0) scale(1.06) rotateZ(-1.5deg);
+        filter: brightness(1.55) contrast(1.22) saturate(1.25);
+        transform: translate3d(-2px, -6px, 0) scale(1.06);
       }
-      22% {
-        filter: drop-shadow(0 0 42px rgba(57, 255, 20, 0.95)) brightness(1.32);
-        transform: translate3d(3px, 2px, 0) scale(1.03) rotateZ(1.2deg);
-      }
-      48% {
-        filter: drop-shadow(0 0 52px rgba(187, 247, 208, 0.95)) brightness(1.48);
-        transform: translate3d(-2px, -2px, 0) scale(1.04);
+      35% {
+        filter: brightness(1.28) contrast(1.16);
+        transform: translate3d(2px, -4px, 0) scale(1.03);
       }
       100% {
-        filter: drop-shadow(0 0 22px rgba(57, 255, 20, 0.48)) brightness(1.04);
-        transform: translate3d(0, 0px, 0) scale(1) rotateZ(0deg);
+        filter: brightness(1.04) contrast(1.12);
+        transform: translate3d(0, 0px, 0) scale(1);
       }
     }
     @keyframes thunderUnlockBurst {
@@ -229,34 +180,12 @@
       46% { opacity: 0.82; }
       100% { opacity: 0; }
     }
-    .hood-perspective {
-      perspective: 950px;
-    }
-    .hood-float-wrap {
-      transform-style: preserve-3d;
-      will-change: transform;
-      animation: hoodCinematicMotion 5.2s ease-in-out infinite;
-    }
-    .hood-3d-tilt {
-      transform-style: preserve-3d;
-      will-change: transform;
-      transition: transform 0.12s ease-out;
-    }
-    .hood-energy-echo {
-      will-change: transform, opacity, filter;
-      animation: hoodEnergyWave 2.6s ease-in-out infinite;
-    }
-    .hood-sheen-bar {
-      background: linear-gradient(90deg, transparent 0%, rgba(187, 247, 208, 0.22) 40%, rgba(57, 255, 20, 0.52) 50%, rgba(187, 247, 208, 0.22) 60%, transparent 100%);
-      mix-blend-mode: screen;
-      animation: hoodSheenGlide 3.4s ease-in-out infinite;
-    }
-    .hood-thunder-pulse {
-      will-change: filter, transform;
-      animation: hoodAmbientAura 2.4s ease-in-out infinite;
+    .hood-seamless-float {
+      will-change: transform, filter;
+      animation: hoodSeamlessFloat 4.6s ease-in-out infinite;
     }
     .hood-strike-flash {
-      animation: hoodStrikeJolt 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+      animation: hoodStrikeJolt 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
     }
     .thunder-unlock-overlay {
       background:
@@ -295,95 +224,79 @@
   <!-- ===================================================================== -->
   <!-- 4-DIGIT MASA PIN LOCK OVERLAY (VISIBLE FIRST ON EVERY PAGE LOAD)      -->
   <!-- ===================================================================== -->
-  <div id="pin-lock-screen" class="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center p-4 select-none" style="background-color: #040504;">
+  <div id="pin-lock-screen" class="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center p-4 select-none" style="background-color: #000000;">
     <!-- Real-Time 60FPS HiDPI/4K Procedural Fractal Lightning & Storm Ember Canvas -->
-    <div class="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-      <div id="pin-storm-sky" class="absolute inset-x-0 -top-12 h-[520px] transition-opacity duration-150" style="opacity: 0.32; background: radial-gradient(ellipse 68% 380px at 50% 22%, rgba(57, 255, 20, 0.36), rgba(22, 163, 74, 0.10) 48%, transparent 78%);"></div>
+    <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      <div id="pin-storm-sky" class="absolute inset-x-0 -top-12 h-[480px] transition-opacity duration-150" style="opacity: 0.28; background: radial-gradient(ellipse 62% 340px at 50% 24%, rgba(57, 255, 20, 0.34), rgba(22, 163, 74, 0.08) 50%, transparent 78%);"></div>
       <canvas id="pin-storm-canvas" class="block w-full h-full slime-hood-blend"></canvas>
     </div>
 
-    <div class="relative z-10 w-full max-w-xs flex flex-col items-center text-center space-y-4">
-      <!-- Dedicated 4K Moving & Thundering Green Bandana Hood Hero -->
-      <div class="hood-perspective relative w-64 h-64 sm:w-72 sm:h-72 mx-auto flex items-center justify-center">
-        <div id="pin-hood-tilt" class="hood-3d-tilt relative w-full h-full flex items-center justify-center">
-          <div class="hood-float-wrap relative w-full h-full flex items-center justify-center">
-            <div id="pin-hood-stage" class="relative w-full h-full slime-hood-mask hood-thunder-pulse flex items-center justify-center overflow-hidden">
-              <!-- Pulsing Neon Energy-Wave Echo Layer (auto-syncs with slime-hood.jpg / .png) -->
-              <img
-                id="pin-hood-echo-img"
-                src="slime-hood.jpg"
-                alt=""
-                aria-hidden="true"
-                class="hidden absolute inset-0 w-full h-full object-contain slime-hood-blend hood-energy-echo"
-              />
-              <!-- Main Full-Resolution Photo (slime-hood.jpg or slime-hood.png from your GitHub repo) -->
-              <img
-                id="pin-hood-main-img"
-                src="slime-hood.jpg"
-                alt="MASA Thundering Slime Hood"
-                decoding="sync"
-                fetchpriority="high"
-                class="relative z-10 w-full h-full object-contain slime-hood-blend hood-4k-img"
-                onload="const echo=document.getElementById('pin-hood-echo-img');if(echo){echo.src=this.currentSrc||this.src;echo.classList.remove('hidden');}"
-                onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='slime-hood.png';}else{this.classList.add('hidden');const echo=document.getElementById('pin-hood-echo-img');if(echo)echo.classList.add('hidden');const fb=document.getElementById('pin-hood-fallback-svg');if(fb)fb.classList.remove('hidden');}"
-              />
-              <!-- High-Precision Vector Fallback (only shown if slime-hood.jpg / .png is not uploaded in your repo yet) -->
-              <svg id="pin-hood-fallback-svg" viewBox="0 0 400 400" shape-rendering="geometricPrecision" class="hidden relative z-10 w-full h-full slime-hood-blend" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <defs>
-                  <linearGradient id="hood4kMain" x1="16%" y1="12%" x2="86%" y2="86%">
-                    <stop offset="0%" stop-color="#F7FEE7" />
-                    <stop offset="22%" stop-color="#86EFAC" />
-                    <stop offset="52%" stop-color="#39FF14" />
-                    <stop offset="82%" stop-color="#15803D" />
-                    <stop offset="100%" stop-color="#052E16" />
-                  </linearGradient>
-                  <linearGradient id="hood4kFold" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#052E16" />
-                    <stop offset="55%" stop-color="#22C55E" />
-                    <stop offset="100%" stop-color="#D9F99D" />
-                  </linearGradient>
-                  <radialGradient id="eye4kGlow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#FFFFFF" />
-                    <stop offset="32%" stop-color="#BBF7D0" />
-                    <stop offset="65%" stop-color="#39FF14" stop-opacity="0.78" />
-                    <stop offset="100%" stop-color="#39FF14" stop-opacity="0" />
-                  </radialGradient>
-                  <filter id="hood4kAura" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="5" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                </defs>
-                <g filter="url(#hood4kAura)">
-                  <path d="M214 58 C176 58 148 86 116 122 C96 144 82 158 84 166 C87 175 112 172 138 156 C160 142 182 120 202 104 C216 144 196 202 158 228 C206 244 274 242 326 224 C290 184 268 130 250 86 C242 66 230 58 214 58 Z" fill="url(#hood4kMain)" />
-                  <path d="M204 92 C230 108 242 152 232 204 C218 224 190 232 162 224 C194 196 210 146 204 92 Z" fill="url(#hood4kFold)" opacity="0.85" />
-                </g>
-                <path d="M198 106 C160 124 138 164 148 208 C172 218 198 210 212 184 C220 152 214 122 198 106 Z" fill="#040504" />
-                <g fill="none" stroke="#ECFCCB" stroke-linecap="round" opacity="0.68">
-                  <path d="M98 160 C128 140 162 108 196 76" stroke-width="2" stroke-dasharray="6 5" />
-                  <path d="M114 156 C138 136 168 112 194 88" stroke-width="1.2" opacity="0.7" />
-                  <path d="M238 92 C258 138 278 180 306 214" stroke-width="2" stroke-dasharray="5 5" />
-                  <path d="M178 224 C224 232 272 228 314 216" stroke-width="2.2" stroke-dasharray="7 5" />
-                  <path d="M214 214 C232 204 248 212 246 222 C244 228 226 226 218 218 M260 210 C274 198 292 204 290 214" stroke-width="1.6" />
-                </g>
-                <ellipse cx="176" cy="148" rx="22" ry="12" fill="url(#eye4kGlow)" />
-                <ellipse cx="176" cy="148" rx="8" ry="3.5" fill="#FFFFFF" />
-                <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#D1FAE5" stroke-width="11" stroke-linecap="round" stroke-dasharray="4 9" fill="none" opacity="0.88" />
-                <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#39FF14" stroke-width="15" stroke-linecap="round" stroke-dasharray="2 11" fill="none" opacity="0.28" />
-                <g transform="translate(184 306)">
-                  <rect x="0" y="0" width="40" height="32" rx="4" fill="#0B0E0B" stroke="#F3F4F6" stroke-width="2.4" />
-                  <text x="20" y="21" text-anchor="middle" fill="#FFFFFF" font-family="Oswald, Impact, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">NBA</text>
-                  <line x1="6" y1="26" x2="34" y2="26" stroke="#39FF14" stroke-width="1.8" />
-                </g>
-              </svg>
-              <!-- Moving Diagonal Neon Energy Sheen Sweeping Across the Bandana -->
-              <div class="pointer-events-none absolute inset-y-0 w-1/2 z-20 hood-sheen-bar" aria-hidden="true"></div>
-            </div>
-            <!-- Foreground Live Electric Arcs & Orbiting Sparks Over the Hood & Chain -->
-            <canvas id="pin-hood-fx-canvas" class="pointer-events-none absolute -inset-4 z-30 w-[calc(100%+2rem)] h-[calc(100%+2rem)] slime-hood-blend" aria-hidden="true"></canvas>
-          </div>
+    <!-- Note: No z-index here so mix-blend-mode: screen dissolves black pixels cleanly into the lightning storm behind it -->
+    <div class="relative w-full max-w-xs flex flex-col items-center text-center space-y-3.5">
+      <!-- Seamless Floating & Thundering Green Bandana Hood (Zero Box / Zero Border) -->
+      <div class="relative w-72 h-72 sm:w-80 sm:h-80 -mb-6 mx-auto flex items-center justify-center slime-hood-blend">
+        <div id="pin-hood-stage" class="w-full h-full hood-seamless-float flex items-center justify-center">
+          <!-- Main Full-Resolution Photo (slime-hood.jpg or slime-hood.png from your GitHub repo) -->
+          <img
+            id="pin-hood-main-img"
+            src="slime-hood.jpg"
+            alt="MASA Thundering Slime Hood"
+            decoding="sync"
+            fetchpriority="high"
+            class="w-full h-full object-contain hood-4k-img slime-hood-vignette"
+            onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='slime-hood.png';}else{this.classList.add('hidden');const fb=document.getElementById('pin-hood-fallback-svg');if(fb)fb.classList.remove('hidden');}"
+          />
+          <!-- High-Precision Vector Fallback (only shown if slime-hood.jpg / .png is not uploaded in your repo yet) -->
+          <svg id="pin-hood-fallback-svg" viewBox="0 0 400 400" shape-rendering="geometricPrecision" class="hidden w-full h-full" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="hood4kMain" x1="16%" y1="12%" x2="86%" y2="86%">
+                <stop offset="0%" stop-color="#F7FEE7" />
+                <stop offset="22%" stop-color="#86EFAC" />
+                <stop offset="52%" stop-color="#39FF14" />
+                <stop offset="82%" stop-color="#15803D" />
+                <stop offset="100%" stop-color="#052E16" />
+              </linearGradient>
+              <linearGradient id="hood4kFold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#052E16" />
+                <stop offset="55%" stop-color="#22C55E" />
+                <stop offset="100%" stop-color="#D9F99D" />
+              </linearGradient>
+              <radialGradient id="eye4kGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="32%" stop-color="#BBF7D0" />
+                <stop offset="65%" stop-color="#39FF14" stop-opacity="0.78" />
+                <stop offset="100%" stop-color="#39FF14" stop-opacity="0" />
+              </radialGradient>
+              <filter id="hood4kAura" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <g filter="url(#hood4kAura)">
+              <path d="M214 58 C176 58 148 86 116 122 C96 144 82 158 84 166 C87 175 112 172 138 156 C160 142 182 120 202 104 C216 144 196 202 158 228 C206 244 274 242 326 224 C290 184 268 130 250 86 C242 66 230 58 214 58 Z" fill="url(#hood4kMain)" />
+              <path d="M204 92 C230 108 242 152 232 204 C218 224 190 232 162 224 C194 196 210 146 204 92 Z" fill="url(#hood4kFold)" opacity="0.85" />
+            </g>
+            <path d="M198 106 C160 124 138 164 148 208 C172 218 198 210 212 184 C220 152 214 122 198 106 Z" fill="#000000" />
+            <g fill="none" stroke="#ECFCCB" stroke-linecap="round" opacity="0.68">
+              <path d="M98 160 C128 140 162 108 196 76" stroke-width="2" stroke-dasharray="6 5" />
+              <path d="M114 156 C138 136 168 112 194 88" stroke-width="1.2" opacity="0.7" />
+              <path d="M238 92 C258 138 278 180 306 214" stroke-width="2" stroke-dasharray="5 5" />
+              <path d="M178 224 C224 232 272 228 314 216" stroke-width="2.2" stroke-dasharray="7 5" />
+              <path d="M214 214 C232 204 248 212 246 222 C244 228 226 226 218 218 M260 210 C274 198 292 204 290 214" stroke-width="1.6" />
+            </g>
+            <ellipse cx="176" cy="148" rx="22" ry="12" fill="url(#eye4kGlow)" />
+            <ellipse cx="176" cy="148" rx="8" ry="3.5" fill="#FFFFFF" />
+            <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#D1FAE5" stroke-width="11" stroke-linecap="round" stroke-dasharray="4 9" fill="none" opacity="0.88" />
+            <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#39FF14" stroke-width="15" stroke-linecap="round" stroke-dasharray="2 11" fill="none" opacity="0.28" />
+            <g transform="translate(184 306)">
+              <rect x="0" y="0" width="40" height="32" rx="4" fill="#0B0E0B" stroke="#F3F4F6" stroke-width="2.4" />
+              <text x="20" y="21" text-anchor="middle" fill="#FFFFFF" font-family="Oswald, Impact, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">NBA</text>
+              <line x1="6" y1="26" x2="34" y2="26" stroke="#39FF14" stroke-width="1.8" />
+            </g>
+          </svg>
         </div>
       </div>
 
@@ -1448,18 +1361,10 @@
       // ---------------------------------------------------------------------
       let stormAnimFrame = null;
       let stormBolts = [];
-      let hoodArcs = [];
       let stormEmbers = [];
       let stormNextStrikeAt = 0;
-      let hoodNextArcAt = 0;
       let stormCanvasWidth = 0;
       let stormCanvasHeight = 0;
-      let hoodFxWidth = 0;
-      let hoodFxHeight = 0;
-      let tiltTargetX = 0;
-      let tiltTargetY = 0;
-      let tiltCurrentX = 0;
-      let tiltCurrentY = 0;
 
       function resizePinStormCanvas() {
         const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -1472,22 +1377,11 @@
           const ctx = canvas.getContext('2d');
           if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
-
-        const fxCanvas = document.getElementById('pin-hood-fx-canvas');
-        if (fxCanvas) {
-          const rect = fxCanvas.getBoundingClientRect();
-          hoodFxWidth = Math.max(260, Math.floor(rect.width || 300));
-          hoodFxHeight = Math.max(260, Math.floor(rect.height || 300));
-          fxCanvas.width = Math.floor(hoodFxWidth * dpr);
-          fxCanvas.height = Math.floor(hoodFxHeight * dpr);
-          const fxCtx = fxCanvas.getContext('2d');
-          if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
       }
 
       function seedStormEmbers() {
         stormEmbers = [];
-        const count = Math.min(48, Math.max(24, Math.floor(window.innerWidth / 28)));
+        const count = Math.min(40, Math.max(20, Math.floor(window.innerWidth / 34)));
         for (let i = 0; i < count; i++) {
           stormEmbers.push({
             x: Math.random() * (stormCanvasWidth || window.innerWidth),
@@ -1512,37 +1406,20 @@
         return left.slice(0, -1).concat(right);
       }
 
-      function spawnHoodElectricArc(intense = false) {
-        const w = hoodFxWidth || 300;
-        const h = hoodFxHeight || 300;
-        // Crackle across the bandana crown, shoulders, and glowing chain area
-        const x1 = w * (0.22 + Math.random() * 0.56);
-        const y1 = h * (0.12 + Math.random() * 0.36);
-        const x2 = w * (0.18 + Math.random() * 0.64);
-        const y2 = h * (0.45 + Math.random() * 0.42);
-        hoodArcs.push({
-          points: buildFractalPath(x1, y1, x2, y2, intense ? 36 : 24, 4),
-          life: 1,
-          decay: intense ? 0.045 : 0.065 + Math.random() * 0.03,
-          width: intense ? 2.1 : 1.35 + Math.random() * 0.6,
-        });
-      }
-
       function triggerHoodStrikePulse() {
         const hoodEl = document.getElementById('pin-hood-stage');
         const skyEl = document.getElementById('pin-storm-sky');
-        spawnHoodElectricArc(true);
         if (hoodEl) {
           hoodEl.classList.remove('hood-strike-flash');
           void hoodEl.offsetWidth;
           hoodEl.classList.add('hood-strike-flash');
-          setTimeout(() => hoodEl.classList.remove('hood-strike-flash'), 440);
+          setTimeout(() => hoodEl.classList.remove('hood-strike-flash'), 380);
         }
         if (skyEl) {
-          skyEl.style.opacity = '0.9';
+          skyEl.style.opacity = '0.85';
           setTimeout(() => {
-            skyEl.style.opacity = '0.32';
-          }, 180);
+            skyEl.style.opacity = '0.28';
+          }, 160);
         }
       }
 
@@ -1618,14 +1495,6 @@
 
         ctx.clearRect(0, 0, stormCanvasWidth, stormCanvasHeight);
 
-        // Smooth interactive 3D pointer tilt on the hood wrapper
-        tiltCurrentX += (tiltTargetX - tiltCurrentX) * 0.12;
-        tiltCurrentY += (tiltTargetY - tiltCurrentY) * 0.12;
-        const tiltEl = document.getElementById('pin-hood-tilt');
-        if (tiltEl) {
-          tiltEl.style.transform = `rotateX(${tiltCurrentX.toFixed(2)}deg) rotateY(${tiltCurrentY.toFixed(2)}deg)`;
-        }
-
         // 1. Update & render drifting neon slime storm embers
         for (let i = 0; i < stormEmbers.length; i++) {
           const p = stormEmbers[i];
@@ -1680,25 +1549,6 @@
           }
         }
 
-        // 4. Foreground electric arcs crackling directly across the hood & chain
-        const fxCanvas = document.getElementById('pin-hood-fx-canvas');
-        const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
-        if (fxCtx) {
-          fxCtx.clearRect(0, 0, hoodFxWidth, hoodFxHeight);
-          if (now >= hoodNextArcAt) {
-            spawnHoodElectricArc(false);
-            hoodNextArcAt = now + 520 + Math.random() * 820;
-          }
-          for (let i = hoodArcs.length - 1; i >= 0; i--) {
-            const arc = hoodArcs[i];
-            const a = Math.max(0, arc.life);
-            drawBoltSegments(fxCtx, arc.points, `rgba(57, 255, 20, ${(a * 0.65).toFixed(3)})`, arc.width * 2.5, 14);
-            drawBoltSegments(fxCtx, arc.points, `rgba(255, 255, 255, ${(a * 0.95).toFixed(3)})`, Math.max(0.7, arc.width * 0.55), 4);
-            arc.life -= arc.decay;
-            if (arc.life <= 0) hoodArcs.splice(i, 1);
-          }
-        }
-
         stormAnimFrame = requestAnimationFrame(renderPinStormFrame);
       }
 
@@ -1707,7 +1557,6 @@
         if (!stormEmbers.length) seedStormEmbers();
         if (!stormAnimFrame) {
           stormNextStrikeAt = performance.now() + 260;
-          hoodNextArcAt = performance.now() + 180;
           stormAnimFrame = requestAnimationFrame(renderPinStormFrame);
         }
       }
@@ -1718,7 +1567,6 @@
           stormAnimFrame = null;
         }
         stormBolts = [];
-        hoodArcs = [];
       }
 
       // ---------------------------------------------------------------------
@@ -3273,25 +3121,6 @@
               updatePinDots();
             }
           }
-        });
-
-        // Interactive 3D Parallax Tilt on PIN Lock Screen (Mouse + Touch)
-        function updateHoodTilt(clientX, clientY) {
-          if (sessionUnlocked) return;
-          const nx = (clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-          const ny = (clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-          tiltTargetY = Math.max(-16, Math.min(16, nx * 16));
-          tiltTargetX = Math.max(-12, Math.min(12, -ny * 12));
-        }
-        window.addEventListener('mousemove', (e) => updateHoodTilt(e.clientX, e.clientY), { passive: true });
-        window.addEventListener('touchmove', (e) => {
-          if (e.touches && e.touches[0]) {
-            updateHoodTilt(e.touches[0].clientX, e.touches[0].clientY);
-          }
-        }, { passive: true });
-        window.addEventListener('mouseleave', () => {
-          tiltTargetX = 0;
-          tiltTargetY = 0;
         });
 
         // Lock screen button
