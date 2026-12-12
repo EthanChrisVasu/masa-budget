@@ -180,6 +180,22 @@
       46% { opacity: 0.82; }
       100% { opacity: 0; }
     }
+    @keyframes hoodEyePulse {
+      0%, 100% { opacity: 0.86; filter: drop-shadow(0 0 6px #39FF14); }
+      50% { opacity: 1; filter: drop-shadow(0 0 13px #39FF14) drop-shadow(0 0 22px rgba(57, 255, 20, 0.9)); }
+    }
+    @keyframes diamondGlint {
+      0%, 100% { opacity: 0.28; transform: scale(0.75) rotate(0deg); }
+      50% { opacity: 1; transform: scale(1.22) rotate(18deg); }
+    }
+    .hood-eye-pulse {
+      animation: hoodEyePulse 2.8s ease-in-out infinite;
+    }
+    .diamond-glint {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: diamondGlint 2.4s ease-in-out infinite;
+    }
     .hood-seamless-float {
       will-change: transform, filter;
       animation: hoodSeamlessFloat 4.6s ease-in-out infinite;
@@ -194,6 +210,27 @@
     }
     .thunder-unlock-active {
       animation: thunderUnlockBurst 0.54s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes eyeSlimePulse {
+      0%, 100% { opacity: 0.9; filter: drop-shadow(0 0 6px #39FF14); }
+      50% { opacity: 1; filter: drop-shadow(0 0 13px #39FF14); }
+    }
+    @keyframes diamondTwinkle {
+      0%, 100% { opacity: 0.25; transform: scale(0.75); }
+      50% { opacity: 1; transform: scale(1.18); }
+    }
+    .masa-eye-pulse {
+      animation: eyeSlimePulse 2.6s ease-in-out infinite;
+    }
+    .diamond-glint {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: diamondTwinkle 2.1s ease-in-out infinite;
+    }
+    .diamond-glint-delay {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: diamondTwinkle 2.1s ease-in-out 0.9s infinite;
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -233,68 +270,181 @@
 
     <!-- Note: No z-index here so mix-blend-mode: screen dissolves black pixels cleanly into the lightning storm behind it -->
     <div class="relative w-full max-w-xs flex flex-col items-center text-center space-y-3.5">
-      <!-- Seamless Floating & Thundering Green Bandana Hood (Zero Box / Zero Border) -->
-      <div class="relative w-72 h-72 sm:w-80 sm:h-80 -mb-6 mx-auto flex items-center justify-center slime-hood-blend">
+      <!-- Built-In 4K Vector MASA Paisley Bandana Hood & Iced-Out NBA Chain (No external image needed) -->
+      <div class="relative w-64 h-64 sm:w-72 sm:h-72 -mb-5 mx-auto flex items-center justify-center pointer-events-none select-none">
         <div id="pin-hood-stage" class="w-full h-full hood-seamless-float flex items-center justify-center">
-          <!-- Main Full-Resolution Photo (slime-hood.jpg or slime-hood.png from your GitHub repo) -->
-          <img
-            id="pin-hood-main-img"
-            src="slime-hood.jpg"
-            alt="MASA Thundering Slime Hood"
-            decoding="sync"
-            fetchpriority="high"
-            class="w-full h-full object-contain hood-4k-img slime-hood-vignette"
-            onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='slime-hood.png';}else{this.classList.add('hidden');const fb=document.getElementById('pin-hood-fallback-svg');if(fb)fb.classList.remove('hidden');}"
-          />
-          <!-- High-Precision Vector Fallback (only shown if slime-hood.jpg / .png is not uploaded in your repo yet) -->
-          <svg id="pin-hood-fallback-svg" viewBox="0 0 400 400" shape-rendering="geometricPrecision" class="hidden w-full h-full" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <svg viewBox="0 0 400 400" shape-rendering="geometricPrecision" class="w-full h-full overflow-visible" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MASA Paisley Slime Hood & NBA Chain">
             <defs>
-              <linearGradient id="hood4kMain" x1="16%" y1="12%" x2="86%" y2="86%">
-                <stop offset="0%" stop-color="#F7FEE7" />
-                <stop offset="22%" stop-color="#86EFAC" />
-                <stop offset="52%" stop-color="#39FF14" />
-                <stop offset="82%" stop-color="#15803D" />
+              <!-- Ambient Slime Backlight -->
+              <radialGradient id="hoodBackAura" cx="50%" cy="42%" r="48%">
+                <stop offset="0%" stop-color="#39FF14" stop-opacity="0.34" />
+                <stop offset="55%" stop-color="#16A34A" stop-opacity="0.12" />
+                <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+              </radialGradient>
+
+              <!-- 3D Sculpted Bandana Fabric Gradients -->
+              <linearGradient id="bandanaOuterGrad" x1="18%" y1="8%" x2="82%" y2="88%">
+                <stop offset="0%" stop-color="#ECFCCB" />
+                <stop offset="18%" stop-color="#86EFAC" />
+                <stop offset="46%" stop-color="#39FF14" />
+                <stop offset="78%" stop-color="#15803D" />
                 <stop offset="100%" stop-color="#052E16" />
               </linearGradient>
-              <linearGradient id="hood4kFold" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#052E16" />
-                <stop offset="55%" stop-color="#22C55E" />
-                <stop offset="100%" stop-color="#D9F99D" />
+              <linearGradient id="bandanaLeftFold" x1="0%" y1="10%" x2="100%" y2="90%">
+                <stop offset="0%" stop-color="#BBF7D0" />
+                <stop offset="35%" stop-color="#22E536" />
+                <stop offset="85%" stop-color="#14532D" />
+                <stop offset="100%" stop-color="#041A0C" />
               </linearGradient>
-              <radialGradient id="eye4kGlow" cx="50%" cy="50%" r="50%">
+              <linearGradient id="bandanaRightFold" x1="100%" y1="10%" x2="0%" y2="90%">
+                <stop offset="0%" stop-color="#D9F99D" />
+                <stop offset="38%" stop-color="#39FF14" />
+                <stop offset="82%" stop-color="#166534" />
+                <stop offset="100%" stop-color="#041A0C" />
+              </linearGradient>
+              <linearGradient id="bandanaRimStroke" x1="50%" y1="0%" x2="50%" y2="100%">
+                <stop offset="0%" stop-color="#F7FEE7" />
+                <stop offset="50%" stop-color="#39FF14" />
+                <stop offset="100%" stop-color="#15803D" stop-opacity="0.35" />
+              </linearGradient>
+
+              <!-- Paisley Bandana Texture Pattern -->
+              <pattern id="masaPaisleyPat" width="38" height="38" patternUnits="userSpaceOnUse" patternTransform="rotate(14)">
+                <path d="M12 7 C17 7 20 12 18 18 C16 23 10 24 8 20 C6 16 9 12 13 13 C15 14 14 17 12 17" fill="none" stroke="#F7FEE7" stroke-width="1.35" stroke-linecap="round" opacity="0.58" />
+                <path d="M28 22 C33 22 35 27 33 32 C31 36 25 36 24 32 C23 28 26 26 29 27" fill="none" stroke="#ECFCCB" stroke-width="1.2" stroke-linecap="round" opacity="0.5" />
+                <circle cx="13" cy="14" r="1.4" fill="#FFFFFF" opacity="0.55" />
+                <circle cx="29" cy="29" r="1.2" fill="#FFFFFF" opacity="0.5" />
+                <circle cx="27" cy="10" r="1.1" fill="#ECFCCB" opacity="0.45" />
+                <circle cx="8" cy="31" r="1.1" fill="#ECFCCB" opacity="0.45" />
+                <path d="M22 6 L25 9 L22 12 L19 9 Z" fill="none" stroke="#D9F99D" stroke-width="0.9" opacity="0.45" />
+              </pattern>
+
+              <!-- Clip Paths for Paisley Pattern -->
+              <clipPath id="hoodFabricClip">
+                <path d="M200 42 C152 44 122 82 104 134 C90 174 74 206 60 228 C102 248 150 254 200 254 C250 254 298 248 340 228 C326 206 310 174 296 134 C278 82 248 44 200 42 Z" />
+              </clipPath>
+
+              <!-- Glowing Slime Eyes Gradient -->
+              <radialGradient id="slimeEyeGlow" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stop-color="#FFFFFF" />
-                <stop offset="32%" stop-color="#BBF7D0" />
-                <stop offset="65%" stop-color="#39FF14" stop-opacity="0.78" />
+                <stop offset="38%" stop-color="#BBF7D0" />
+                <stop offset="72%" stop-color="#39FF14" stop-opacity="0.85" />
                 <stop offset="100%" stop-color="#39FF14" stop-opacity="0" />
               </radialGradient>
-              <filter id="hood4kAura" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="5" result="blur" />
+
+              <!-- Iced-Out Chrome Cuban Link Gradients -->
+              <linearGradient id="chromeLinkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="35%" stop-color="#D1D5DB" />
+                <stop offset="68%" stop-color="#6B7280" />
+                <stop offset="100%" stop-color="#E5E7EB" />
+              </linearGradient>
+              <linearGradient id="pendantFrameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="40%" stop-color="#E5E7EB" />
+                <stop offset="75%" stop-color="#9CA3AF" />
+                <stop offset="100%" stop-color="#FFFFFF" />
+              </linearGradient>
+
+              <!-- Neon Bloom Filters -->
+              <filter id="masaNeonBloom" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="5.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="chainGlow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
                   <feMergeNode in="SourceGraphic" />
                 </feMerge>
               </filter>
             </defs>
-            <g filter="url(#hood4kAura)">
-              <path d="M214 58 C176 58 148 86 116 122 C96 144 82 158 84 166 C87 175 112 172 138 156 C160 142 182 120 202 104 C216 144 196 202 158 228 C206 244 274 242 326 224 C290 184 268 130 250 86 C242 66 230 58 214 58 Z" fill="url(#hood4kMain)" />
-              <path d="M204 92 C230 108 242 152 232 204 C218 224 190 232 162 224 C194 196 210 146 204 92 Z" fill="url(#hood4kFold)" opacity="0.85" />
+
+            <!-- Soft Radial Neon Backlight -->
+            <circle cx="200" cy="170" r="165" fill="url(#hoodBackAura)" />
+
+            <!-- Outer Sculpted Paisley Bandana Hood -->
+            <g filter="url(#masaNeonBloom)">
+              <!-- Main Hood Silhouette -->
+              <path d="M200 42 C152 44 122 82 104 134 C90 174 74 206 60 228 C102 248 150 254 200 254 C250 254 298 248 340 228 C326 206 310 174 296 134 C278 82 248 44 200 42 Z"
+                    fill="url(#bandanaOuterGrad)" stroke="url(#bandanaRimStroke)" stroke-width="2.4" />
+              <!-- Left & Right Draped Bandana Side Folds -->
+              <path d="M196 46 C158 58 134 96 118 148 C106 186 92 214 72 232 C104 244 136 248 164 244 C144 206 144 150 162 102 C172 74 184 56 196 46 Z"
+                    fill="url(#bandanaLeftFold)" opacity="0.92" />
+              <path d="M204 46 C242 58 266 96 282 148 C294 186 308 214 328 232 C296 244 264 248 236 244 C256 206 256 150 238 102 C228 74 216 56 204 46 Z"
+                    fill="url(#bandanaRightFold)" opacity="0.92" />
             </g>
-            <path d="M198 106 C160 124 138 164 148 208 C172 218 198 210 212 184 C220 152 214 122 198 106 Z" fill="#000000" />
-            <g fill="none" stroke="#ECFCCB" stroke-linecap="round" opacity="0.68">
-              <path d="M98 160 C128 140 162 108 196 76" stroke-width="2" stroke-dasharray="6 5" />
-              <path d="M114 156 C138 136 168 112 194 88" stroke-width="1.2" opacity="0.7" />
-              <path d="M238 92 C258 138 278 180 306 214" stroke-width="2" stroke-dasharray="5 5" />
-              <path d="M178 224 C224 232 272 228 314 216" stroke-width="2.2" stroke-dasharray="7 5" />
-              <path d="M214 214 C232 204 248 212 246 222 C244 228 226 226 218 218 M260 210 C274 198 292 204 290 214" stroke-width="1.6" />
+
+            <!-- Clipped Paisley Bandana Pattern + Ornamental Stitched Border -->
+            <g clip-path="url(#hoodFabricClip)">
+              <rect x="52" y="38" width="296" height="224" fill="url(#masaPaisleyPat)" opacity="0.88" />
+              <!-- Ornamental Bandana Trim Bands Along Lower Hem & Side Edges -->
+              <path d="M72 222 C112 240 156 244 200 244 C244 244 288 240 328 222" fill="none" stroke="#F7FEE7" stroke-width="2" opacity="0.72" />
+              <path d="M78 212 C116 228 158 232 200 232 C242 232 284 228 322 212" fill="none" stroke="#D9F99D" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.7" />
+              <!-- Subtle Center Crown Crease Shadow -->
+              <path d="M200 44 L200 84" stroke="#052E16" stroke-width="3" stroke-linecap="round" opacity="0.45" />
             </g>
-            <ellipse cx="176" cy="148" rx="22" ry="12" fill="url(#eye4kGlow)" />
-            <ellipse cx="176" cy="148" rx="8" ry="3.5" fill="#FFFFFF" />
-            <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#D1FAE5" stroke-width="11" stroke-linecap="round" stroke-dasharray="4 9" fill="none" opacity="0.88" />
-            <path d="M154 236 C150 278 176 304 204 304 C232 304 256 278 252 238" stroke="#39FF14" stroke-width="15" stroke-linecap="round" stroke-dasharray="2 11" fill="none" opacity="0.28" />
-            <g transform="translate(184 306)">
-              <rect x="0" y="0" width="40" height="32" rx="4" fill="#0B0E0B" stroke="#F3F4F6" stroke-width="2.4" />
-              <text x="20" y="21" text-anchor="middle" fill="#FFFFFF" font-family="Oswald, Impact, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">NBA</text>
-              <line x1="6" y1="26" x2="34" y2="26" stroke="#39FF14" stroke-width="1.8" />
+
+            <!-- Deep Pitch-Black Inner Hood Shadow Cavity -->
+            <path d="M200 84 C160 88 136 124 134 172 C133 212 154 240 200 244 C246 240 267 212 266 172 C264 124 240 88 200 84 Z"
+                  fill="#020302" stroke="#15803D" stroke-width="1.8" />
+            <!-- Inner Rim Highlight -->
+            <path d="M142 184 C138 134 162 94 200 90 C238 94 262 134 258 184" fill="none" stroke="#86EFAC" stroke-width="1.4" opacity="0.48" />
+
+            <!-- Twin Menacing Angled Glowing Slime Eyes -->
+            <g class="masa-eye-pulse">
+              <!-- Left Eye Glow & Core -->
+              <ellipse cx="174" cy="162" rx="18" ry="8" transform="rotate(14 174 162)" fill="url(#slimeEyeGlow)" />
+              <path d="M161 157 Q174 160 185 166 Q173 168 161 157 Z" fill="#FFFFFF" />
+              <!-- Right Eye Glow & Core -->
+              <ellipse cx="226" cy="162" rx="18" ry="8" transform="rotate(-14 226 162)" fill="url(#slimeEyeGlow)" />
+              <path d="M239 157 Q226 160 215 166 Q227 168 239 157 Z" fill="#FFFFFF" />
+            </g>
+
+            <!-- Iced-Out Metallic Cuban Link Chain -->
+            <g filter="url(#chainGlow)">
+              <!-- Under-Glow Reflection from Hood -->
+              <path d="M138 240 C138 292 164 318 200 318 C236 318 262 292 262 240"
+                    fill="none" stroke="#39FF14" stroke-width="13" stroke-linecap="round" opacity="0.22" />
+              <!-- Interlocking Beveled Cuban Links -->
+              <g fill="url(#chromeLinkGrad)" stroke="#111827" stroke-width="1.1">
+                <rect x="132" y="236" width="13" height="17" rx="5" transform="rotate(-8 138 244)" />
+                <rect x="135" y="250" width="13" height="17" rx="5" transform="rotate(-14 141 258)" />
+                <rect x="140" y="264" width="13" height="17" rx="5" transform="rotate(-22 146 272)" />
+                <rect x="148" y="277" width="13" height="17" rx="5" transform="rotate(-32 154 285)" />
+                <rect x="158" y="288" width="13" height="17" rx="5" transform="rotate(-44 164 296)" />
+                <rect x="170" y="298" width="13" height="17" rx="5" transform="rotate(-62 176 306)" />
+                <rect x="183" y="305" width="14" height="16" rx="5" transform="rotate(-80 190 313)" />
+
+                <rect x="255" y="236" width="13" height="17" rx="5" transform="rotate(8 261 244)" />
+                <rect x="252" y="250" width="13" height="17" rx="5" transform="rotate(14 258 258)" />
+                <rect x="247" y="264" width="13" height="17" rx="5" transform="rotate(22 253 272)" />
+                <rect x="239" y="277" width="13" height="17" rx="5" transform="rotate(32 245 285)" />
+                <rect x="229" y="288" width="13" height="17" rx="5" transform="rotate(44 235 296)" />
+                <rect x="217" y="298" width="13" height="17" rx="5" transform="rotate(62 223 306)" />
+                <rect x="203" y="305" width="14" height="16" rx="5" transform="rotate(80 210 313)" />
+              </g>
+
+              <!-- Diamond Bail Connector -->
+              <rect x="194" y="311" width="12" height="15" rx="3" fill="url(#pendantFrameGrad)" stroke="#111827" stroke-width="1.2" />
+
+              <!-- Chamfered Iced-Out NBA Pendant -->
+              <g transform="translate(172 323)">
+                <polygon points="8,0 48,0 56,8 56,34 48,42 8,42 0,34 0,8" fill="#070A07" stroke="url(#pendantFrameGrad)" stroke-width="2.8" />
+                <polygon points="10,4 46,4 52,10 52,32 46,38 10,38 4,32 4,10" fill="none" stroke="#39FF14" stroke-width="1" opacity="0.65" />
+                <text x="28" y="26" text-anchor="middle" fill="#FFFFFF" font-family="Oswald, Impact, sans-serif" font-size="18" font-weight="700" letter-spacing="2">NBA</text>
+                <rect x="11" y="30.5" width="34" height="2.6" rx="1.3" fill="#39FF14" />
+              </g>
+            </g>
+
+            <!-- Animated Diamond Sparkle Glints -->
+            <g fill="#FFFFFF">
+              <path class="diamond-glint" d="M174 328 L176 320 L178 328 L186 330 L178 332 L176 340 L174 332 L166 330 Z" />
+              <path class="diamond-glint-delay" d="M225 352 L226.5 346 L228 352 L234 353.5 L228 355 L226.5 361 L225 355 L219 353.5 Z" />
+              <path class="diamond-glint" d="M150 284 L151.2 279 L152.4 284 L157 285.2 L152.4 286.4 L151.2 291 L150 286.4 L145.5 285.2 Z" />
             </g>
           </svg>
         </div>
