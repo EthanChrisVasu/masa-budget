@@ -539,6 +539,20 @@
         <circle cx="12" cy="12" r="9"></circle>
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path>
       </svg>
+      <span id="live-clock" class="text-[11px] sm:text-xs font-semibold tabular-nums text-stark">00:00:00</span>
+    </div>
+
+    <!-- Top-Right Corner Glowing Green Cloud Live Presence Pill -->
+    <button id="top-right-cloud-pill" type="button" title="Local Only · Click to connect 100% Online sync" class="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/20 hover:border-slime/50 transition cursor-pointer">
+      <span id="top-right-cloud-emoji" class="green-cloud-offline leading-none" aria-hidden="true">
+        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/>
+        </svg>
+      </span>
+      <span id="top-right-cloud-label" class="font-tour text-[11px] uppercase tracking-[0.16em] text-ash">OFFLINE</span>
+    </button>
+
+    <div class="relative z-10 max-w-5xl mx-auto px-4 pt-14 sm:pt-7 pb-6 flex flex-col items-center text-center">
       <!-- Centered Detailed NBA YoungBoy Inline SVG Logo (Smooth 60fps Living Motion) -->
       <div class="w-[190px] sm:w-[245px] mx-auto flex items-center justify-center">
         <svg viewBox="0 0 640 360" class="w-full h-auto block overflow-visible" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NBA YoungBoy MASA Tour Logo">
@@ -1087,6 +1101,92 @@
   </div>
 
   <!-- ===================================================================== -->
+  <!-- MODAL: GCASH / INSTAPAY RECEIPT & REFERENCE VAULT                     -->
+  <!-- ===================================================================== -->
+  <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl bg-obsidian border border-slime/35 p-5 sm:p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-slime/15 pb-3">
+        <div class="min-w-0">
+          <div class="inline-flex items-center gap-1.5 text-[10px] font-tour uppercase tracking-widest text-slime">
+            <span>🧾</span>
+            <span>GCash / InstaPay Receipt Vault</span>
+          </div>
+          <h3 id="modal-receipt-title" class="font-tour text-lg uppercase tracking-wider text-stark truncate mt-0.5">Receipt Details</h3>
+          <p id="modal-receipt-sub" class="text-[11px] text-ash tabular-nums">₱0 &bull; Paid ✓</p>
+        </div>
+        <button data-close-modal="modal-receipt" type="button" class="text-ash hover:text-stark text-xl leading-none">&times;</button>
+      </div>
+
+      <form id="form-receipt" class="space-y-3">
+        <input id="receipt-exp-id" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Payment Channel</label>
+            <select id="receipt-channel" class="w-full px-3 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark focus:outline-none focus:border-slime">
+              <option value="GCash InstaPay">GCash InstaPay</option>
+              <option value="GCash Express Send">GCash Express Send</option>
+              <option value="Bank Transfer">Bank Transfer (BDO/BPI/UB)</option>
+              <option value="Maya">Maya</option>
+              <option value="Cash">Cash</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Payment Date</label>
+            <input id="receipt-date" type="date" class="w-full px-3 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark focus:outline-none focus:border-slime" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Reference Number (Ref #)</label>
+          <div class="flex items-center gap-2">
+            <input id="receipt-ref" type="text" placeholder="e.g. 9048118746603" class="flex-1 px-3 py-2 rounded-lg bg-void border border-slime/25 text-xs font-mono text-stark placeholder-ash focus:outline-none focus:border-slime" />
+            <button id="btn-copy-receipt-ref" type="button" class="px-3 py-2 rounded-lg bg-surface hover:bg-slime/15 border border-slime/30 text-xs font-semibold text-slime transition shrink-0">Copy</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Notes (Optional)</label>
+          <input id="receipt-notes" type="text" placeholder="e.g. Paid to Kelvin Aguilar" class="w-full px-3 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark placeholder-ash focus:outline-none focus:border-slime" />
+        </div>
+
+        <!-- Compressed Receipt Screenshot Uploader & Preview -->
+        <div class="rounded-xl bg-void border border-slime/20 p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-semibold text-stark">Receipt Screenshot</div>
+              <div id="receipt-img-meta" class="text-[10px] text-ash">Auto-compressed for instant cloud sync across devices</div>
+            </div>
+            <label for="receipt-file-input" class="cursor-pointer px-3 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/40 text-[11px] font-bold text-slime transition shrink-0">
+              📷 Upload Photo
+              <input id="receipt-file-input" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <div id="receipt-preview-wrap" class="hidden space-y-2">
+            <div class="relative rounded-lg overflow-hidden border border-slime/25 bg-black flex items-center justify-center max-h-64">
+              <img id="receipt-preview-img" src="" alt="Payment receipt screenshot" class="max-h-64 w-auto object-contain" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <a id="btn-download-receipt-img" href="#" download="receipt.jpg" class="px-2.5 py-1 rounded bg-surface hover:bg-slime/15 border border-slime/25 text-[11px] font-medium text-slime transition">⬇ Save Image</a>
+              <button id="btn-remove-receipt-img" type="button" class="px-2.5 py-1 rounded bg-surface hover:bg-acid/15 border border-acid/30 text-[11px] font-medium text-acid transition">Remove Photo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center justify-between gap-2">
+          <button type="button" id="btn-clear-receipt" class="px-3 py-2 rounded-lg bg-void hover:bg-acid/15 border border-acid/30 text-xs text-acid transition">Clear Vault</button>
+          <div class="flex items-center gap-2">
+            <button type="button" data-close-modal="modal-receipt" class="px-3 py-2 rounded-lg bg-void border border-slime/20 text-xs text-ash hover:text-stark transition">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold transition slime-glow-sm">Save Receipt</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
   <!-- MODAL: RECURRING FIXED BILLS TEMPLATE                                 -->
   <!-- ===================================================================== -->
   <div id="modal-recurring" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1404,6 +1504,13 @@
                   recurring: true,
                   dueDay: 1,
                   dueLabel: 'Paid Dec 7 · GCash InstaPay (Ref 9048118746603)',
+                  receipt: {
+                    channel: 'GCash InstaPay',
+                    refNo: '9048118746603',
+                    paidDate: '2026-12-07',
+                    notes: 'Paid to Kelvin Aguilar',
+                    imageData: '',
+                  },
                 },
                 {
                   id: 'dec-2',
@@ -1534,6 +1641,7 @@
       let activeOnlineCount = 1;
       let undoSnapshot = null;
       let undoTimer = null;
+      let pendingReceiptImageData = '';
 
       let chartCashflow = null;
       let chartDoughnut = null;
@@ -1570,6 +1678,24 @@
                 dueLabel: e.dueLabel ? String(e.dueLabel) : undefined,
                 scheduled: Boolean(e.scheduled),
                 dueNote: e.dueNote ? String(e.dueNote) : undefined,
+                receipt:
+                  e.receipt && typeof e.receipt === 'object'
+                    ? {
+                        channel: String(e.receipt.channel || 'GCash InstaPay'),
+                        refNo: String(e.receipt.refNo || ''),
+                        paidDate: String(e.receipt.paidDate || ''),
+                        notes: String(e.receipt.notes || ''),
+                        imageData: typeof e.receipt.imageData === 'string' ? e.receipt.imageData : '',
+                      }
+                    : e.id === 'dec-1'
+                    ? {
+                        channel: 'GCash InstaPay',
+                        refNo: '9048118746603',
+                        paidDate: '2026-12-07',
+                        notes: 'Paid to Kelvin Aguilar',
+                        imageData: '',
+                      }
+                    : undefined,
               }))
             : [],
         }));
@@ -2724,6 +2850,24 @@
               ? `<span class="text-[11px] text-ash">${escapeHtml(e.dueLabel)}</span>`
               : '';
 
+            const hasReceiptData = Boolean(e.receipt && (e.receipt.refNo || e.receipt.imageData || e.receipt.paidDate));
+            const receiptShortRef = e.receipt?.refNo
+              ? `Ref #${e.receipt.refNo.length > 10 ? e.receipt.refNo.slice(-6) : e.receipt.refNo}`
+              : 'Receipt';
+            const receiptBtn = isPaid
+              ? `<button type="button" data-open-receipt="${escapeHtml(e.id)}"
+                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition whitespace-nowrap ${
+                     hasReceiptData
+                       ? 'bg-slime/15 text-slime border border-slime/45 hover:bg-slime/25'
+                       : 'bg-void text-ash border border-dashed border-slime/25 hover:text-slime hover:border-slime/60'
+                   }"
+                   title="Open GCash / InstaPay Receipt & Reference Vault">
+                   <span>🧾</span>
+                   <span>${hasReceiptData ? escapeHtml(receiptShortRef) : '+ Receipt'}</span>
+                   ${e.receipt?.imageData ? '<span title="Screenshot attached">📷</span>' : ''}
+                 </button>`
+              : '';
+
             return `
               <tr class="hover:bg-surface/45 transition">
                 <td class="py-3 px-4">
@@ -2738,14 +2882,17 @@
                   <span class="inline-block px-2.5 py-1 rounded-md bg-void border border-slime/15 text-[11px] text-ash whitespace-nowrap">${escapeHtml(e.category)}</span>
                 </td>
                 <td class="py-3 px-4">
-                  <button type="button" data-toggle-status="${escapeHtml(e.id)}"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition whitespace-nowrap ${
-                      isPaid
-                        ? 'bg-slime/15 text-slime border border-slime/40 hover:bg-slime/25'
-                        : 'bg-acid/15 text-acid border border-acid/40 hover:bg-acid/25'
-                    }">
-                    ${isPaid ? 'Paid ✓' : 'Pending ⏳'}
-                  </button>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-toggle-status="${escapeHtml(e.id)}"
+                      class="px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition whitespace-nowrap ${
+                        isPaid
+                          ? 'bg-slime/15 text-slime border border-slime/40 hover:bg-slime/25'
+                          : 'bg-acid/15 text-acid border border-acid/40 hover:bg-acid/25'
+                      }">
+                      ${isPaid ? 'Paid ✓' : 'Pending ⏳'}
+                    </button>
+                    ${receiptBtn}
+                  </div>
                 </td>
                 <td class="py-3 px-4 text-right font-bold tabular-nums ${isPaid ? 'text-stark' : 'text-acid'}">
                   ${formatPeso(e.amount)}
@@ -3096,6 +3243,94 @@
         if (el) el.classList.add('hidden');
       }
 
+      // ---------------------------------------------------------------------
+      // GCASH / INSTAPAY RECEIPT & REFERENCE VAULT HELPERS
+      // ---------------------------------------------------------------------
+      function updateReceiptPreviewUI(dataUrl, labelName = 'receipt') {
+        const wrap = document.getElementById('receipt-preview-wrap');
+        const img = document.getElementById('receipt-preview-img');
+        const meta = document.getElementById('receipt-img-meta');
+        const dlBtn = document.getElementById('btn-download-receipt-img');
+
+        if (dataUrl) {
+          const approxKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+          if (img) img.src = dataUrl;
+          if (wrap) wrap.classList.remove('hidden');
+          if (meta) meta.textContent = `Compressed receipt ready (${approxKb} KB · syncs live)`;
+          if (dlBtn) {
+            dlBtn.href = dataUrl;
+            const safeName = String(labelName || 'receipt').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            dlBtn.download = `${safeName}-receipt.jpg`;
+          }
+        } else {
+          if (img) img.src = '';
+          if (wrap) wrap.classList.add('hidden');
+          if (meta) meta.textContent = 'Auto-compressed for instant cloud sync across devices';
+        }
+      }
+
+      function compressReceiptImage(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read file'));
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file'));
+            img.onload = () => {
+              const tryEncode = (maxDim, quality) => {
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                if (w > maxDim || h > maxDim) {
+                  if (w >= h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                  } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                  }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, w);
+                canvas.height = Math.max(1, h);
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                return canvas.toDataURL('image/jpeg', quality);
+              };
+
+              let result = tryEncode(680, 0.58);
+              // Keep well under Firestore 1MB document cap
+              if (result.length > 95000) result = tryEncode(520, 0.45);
+              if (result.length > 95000) result = tryEncode(400, 0.36);
+              resolve(result);
+            };
+            img.src = String(ev.target?.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function openReceiptModal(expId) {
+        const m = state.months.find((item) => item.id === state.activeMonth);
+        if (!m) return;
+        const exp = m.expenses.find((x) => x.id === expId);
+        if (!exp) return;
+
+        const r = exp.receipt || {};
+        pendingReceiptImageData = r.imageData || '';
+
+        document.getElementById('receipt-exp-id').value = exp.id;
+        document.getElementById('modal-receipt-title').textContent = exp.name;
+        document.getElementById('modal-receipt-sub').textContent = `${formatPeso(exp.amount)} • ${m.label} • Paid ✓`;
+        document.getElementById('receipt-channel').value = r.channel || 'GCash InstaPay';
+        document.getElementById('receipt-date').value = r.paidDate || new Date().toISOString().slice(0, 10);
+        document.getElementById('receipt-ref').value = r.refNo || '';
+        document.getElementById('receipt-notes').value = r.notes || '';
+        updateReceiptPreviewUI(pendingReceiptImageData, exp.name);
+        openModal('modal-receipt');
+      }
+
       function populateCategorySelects() {
         const ids = ['exp-category', 'rec-new-cat'];
         ids.forEach((id) => {
@@ -3414,6 +3649,12 @@
             return;
           }
 
+          const receiptBtn = e.target.closest('[data-open-receipt]');
+          if (receiptBtn) {
+            openReceiptModal(receiptBtn.getAttribute('data-open-receipt'));
+            return;
+          }
+
           const dueBtn = e.target.closest('[data-edit-due]');
           if (dueBtn) {
             const id = dueBtn.getAttribute('data-edit-due');
@@ -3518,6 +3759,80 @@
           exp.dueDay = undefined;
           closeModal('modal-due-edit');
           commitStateChange(`Cleared due day for "${exp.name}"`);
+        });
+
+        // GCash / InstaPay Receipt & Reference Vault Events
+        document.getElementById('receipt-file-input')?.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const compressed = await compressReceiptImage(file);
+            const approxTotal = JSON.stringify(state).length + compressed.length;
+            if (approxTotal > 880000) {
+              showToast('Cloud vault is near 1MB limit — remove an older receipt photo first.');
+              return;
+            }
+            pendingReceiptImageData = compressed;
+            const title = document.getElementById('modal-receipt-title')?.textContent || 'receipt';
+            updateReceiptPreviewUI(pendingReceiptImageData, title);
+            showToast('Receipt photo compressed & ready — click Save Receipt!');
+          } catch (err) {
+            showToast('Could not process that image. Please try another screenshot.');
+          }
+        });
+
+        document.getElementById('btn-copy-receipt-ref')?.addEventListener('click', () => {
+          const refVal = document.getElementById('receipt-ref')?.value.trim();
+          if (!refVal) {
+            showToast('Enter a Reference # first to copy.');
+            return;
+          }
+          copyTextToClipboard(refVal, `Copied Ref # ${refVal}!`);
+        });
+
+        document.getElementById('btn-remove-receipt-img')?.addEventListener('click', () => {
+          pendingReceiptImageData = '';
+          updateReceiptPreviewUI('');
+        });
+
+        document.getElementById('btn-clear-receipt')?.addEventListener('click', () => {
+          const m = state.months.find((item) => item.id === state.activeMonth);
+          if (!m) return;
+          const id = document.getElementById('receipt-exp-id').value;
+          const exp = m.expenses.find((x) => x.id === id);
+          if (!exp) return;
+          exp.receipt = undefined;
+          pendingReceiptImageData = '';
+          closeModal('modal-receipt');
+          commitStateChange(`Cleared receipt vault for "${exp.name}"`);
+          showToast(`Cleared receipt for ${exp.name}.`);
+        });
+
+        document.getElementById('form-receipt')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const m = state.months.find((item) => item.id === state.activeMonth);
+          if (!m) return;
+          const id = document.getElementById('receipt-exp-id').value;
+          const exp = m.expenses.find((x) => x.id === id);
+          if (!exp) return;
+
+          const channel = document.getElementById('receipt-channel').value || 'GCash InstaPay';
+          const paidDate = document.getElementById('receipt-date').value || '';
+          const refNo = document.getElementById('receipt-ref').value.trim();
+          const notes = document.getElementById('receipt-notes').value.trim();
+
+          exp.receipt = {
+            channel,
+            paidDate,
+            refNo,
+            notes,
+            imageData: pendingReceiptImageData || '',
+          };
+
+          closeModal('modal-receipt');
+          commitStateChange(`Saved receipt${refNo ? ` (Ref #${refNo})` : ''} for "${exp.name}"`);
+          showToast(`Saved receipt for ${exp.name}!`);
         });
 
         // Recurring Fixed Bills Modal Events
