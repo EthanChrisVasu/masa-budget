@@ -138,61 +138,195 @@
     .pin-shake {
       animation: pinShake 0.34s ease-in-out;
     }
-    /* Mobile-Optimized GPU-Only Hood Motion (No Animated Filters) */
-    @keyframes hoodSeamlessFloat {
+    button, a, input, select {
+      touch-action: manipulation;
+    }
+    /* Clean Dark-Emerald Stage Backdrop (Matches Pure NBA YoungBoy Look — 60fps Mobile GPU) */
+    .vault-grid-bg {
+      background-color: #030503;
+      background-image: radial-gradient(ellipse 72% 44% at 50% 24%, rgba(57, 255, 20, 0.2) 0%, rgba(11, 26, 11, 0.45) 42%, #030503 78%);
+    }
+    .pin-stage-beam {
+      background: linear-gradient(90deg, transparent 0%, rgba(57, 255, 20, 0.2) 50%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+      mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+      transform-origin: 50% 0%;
+    }
+    @keyframes ybSilhouetteFloat {
       0%, 100% {
-        transform: translate3d(0, 2px, 0) scale(1);
+        transform: translate3d(0, 4px, 0) scale(1) rotate(0deg);
       }
       50% {
-        transform: translate3d(0, -8px, 0) scale(1.03);
+        transform: translate3d(0, -10px, 0) scale(1.032) rotate(-1.2deg);
       }
     }
-    @keyframes hoodStrikeJolt {
-      0% { transform: translate3d(-2px, -6px, 0) scale(1.05); }
-      40% { transform: translate3d(2px, -3px, 0) scale(1.02); }
-      100% { transform: translate3d(0, 0, 0) scale(1); }
+    @keyframes ybSilhouetteEcho {
+      0%, 100% {
+        transform: translate3d(0, 4px, 0) scale(1);
+        opacity: 0;
+      }
+      45% {
+        transform: translate3d(0, -10px, 0) scale(1.06);
+        opacity: 0.28;
+      }
+      85% {
+        transform: translate3d(0, -14px, 0) scale(1.11);
+        opacity: 0;
+      }
+    }
+    @keyframes ybLettersBreath {
+      0%, 100% {
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      50% {
+        transform: translate3d(0, 2px, 0) scale(1.018);
+      }
+    }
+    @keyframes ybGlowPulse {
+      0%, 100% {
+        opacity: 0.22;
+        transform: scale(0.98) translateZ(0);
+      }
+      50% {
+        opacity: 0.52;
+        transform: scale(1.04) translateZ(0);
+      }
+    }
+    @keyframes ybSheenSweep {
+      0% {
+        transform: translate3d(-460px, 0, 0);
+      }
+      55%, 100% {
+        transform: translate3d(460px, 0, 0);
+      }
+    }
+    @keyframes ybSparkRise {
+      0% {
+        transform: translate3d(0, 24px, 0) scale(0.5);
+        opacity: 0;
+      }
+      25% {
+        opacity: 0.85;
+      }
+      80% {
+        opacity: 0.45;
+      }
+      100% {
+        transform: translate3d(0, -54px, 0) scale(1.1);
+        opacity: 0;
+      }
+    }
+    @keyframes ybTapKick {
+      0% { transform: scale(1) translateZ(0); }
+      35% { transform: scale(1.07) translate3d(0, -4px, 0); }
+      100% { transform: scale(1) translateZ(0); }
+    }
+    @keyframes vaultShockwave {
+      0% { transform: scale(0.65) translateZ(0); opacity: 0.95; }
+      100% { transform: scale(2.2) translateZ(0); opacity: 0; }
     }
     @keyframes thunderUnlockBurst {
       0% { opacity: 0; }
-      18% { opacity: 0.9; }
-      45% { opacity: 0.45; }
+      22% { opacity: 0.72; }
       100% { opacity: 0; }
     }
-    @keyframes eyeSlimePulse {
-      0%, 100% { opacity: 0.78; }
-      50% { opacity: 1; }
-    }
-    @keyframes diamondTwinkle {
-      0%, 100% { opacity: 0.25; transform: scale(0.75); }
-      50% { opacity: 1; transform: scale(1.16); }
-    }
-    .hood-seamless-float {
+    .yb-silhouette-live {
+      transform-box: fill-box;
+      transform-origin: center;
       will-change: transform;
-      animation: hoodSeamlessFloat 4.6s ease-in-out infinite;
+      animation: ybSilhouetteFloat 3.4s ease-in-out infinite;
     }
-    .hood-strike-flash {
-      animation: hoodStrikeJolt 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+    .yb-silhouette-echo {
+      transform-box: fill-box;
+      transform-origin: center;
+      will-change: transform, opacity;
+      animation: ybSilhouetteEcho 3.4s ease-in-out infinite;
+    }
+    .yb-letters-live {
+      transform-box: fill-box;
+      transform-origin: center;
+      will-change: transform;
+      animation: ybLettersBreath 3.4s ease-in-out infinite;
+    }
+    .yb-glow-live {
+      transform-box: fill-box;
+      transform-origin: center;
+      will-change: transform, opacity;
+      animation: ybGlowPulse 2.8s ease-in-out infinite;
+    }
+    .yb-sheen-bar {
+      will-change: transform;
+      animation: ybSheenSweep 3.6s ease-in-out infinite;
+    }
+    .yb-spark {
+      transform-box: fill-box;
+      transform-origin: center;
+      will-change: transform, opacity;
+      animation: ybSparkRise 3.2s ease-out infinite;
+    }
+    .yb-tap-kick {
+      animation: ybTapKick 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .vault-stage.vault-charge-1 .yb-silhouette-live { animation-duration: 2.8s; }
+    .vault-stage.vault-charge-2 .yb-silhouette-live { animation-duration: 2.3s; }
+    .vault-stage.vault-charge-3 .yb-silhouette-live { animation-duration: 1.8s; }
+    .vault-stage.vault-charge-4 .yb-silhouette-live { animation-duration: 1.2s; }
+    .vault-stage.vault-charge-1 .yb-aura-halo { opacity: 0.55; }
+    .vault-stage.vault-charge-2 .yb-aura-halo { opacity: 0.72; }
+    .vault-stage.vault-charge-3 .yb-aura-halo { opacity: 0.88; }
+    .vault-stage.vault-charge-4 .yb-aura-halo { opacity: 1; }
+    .vault-shockwave-ring {
+      opacity: 0;
+      border: 2px solid #39FF14;
+      box-shadow: 0 0 28px rgba(57, 255, 20, 0.8), inset 0 0 18px rgba(57, 255, 20, 0.5);
+    }
+    .vault-shockwave-active {
+      animation: vaultShockwave 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .vault-key {
+      position: relative;
+      background: linear-gradient(160deg, rgba(24, 32, 24, 0.92) 0%, rgba(8, 11, 8, 0.98) 100%);
+      border: 1px solid rgba(57, 255, 20, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 14px rgba(0, 0, 0, 0.55);
+      transition: transform 0.08s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .vault-key:hover {
+      border-color: rgba(57, 255, 20, 0.65);
+      box-shadow: inset 0 1px 0 rgba(57, 255, 20, 0.22), 0 0 18px rgba(57, 255, 20, 0.22);
+    }
+    .vault-key:active {
+      transform: scale(0.93);
+      background: #39FF14;
+      border-color: #39FF14;
+      color: #020302;
+      box-shadow: 0 0 24px rgba(57, 255, 20, 0.65);
+    }
+    .vault-key-util {
+      background: rgba(9, 12, 9, 0.85);
+      border: 1px solid rgba(57, 255, 20, 0.15);
+      transition: transform 0.08s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .vault-key-util:active {
+      transform: scale(0.93);
     }
     .thunder-unlock-overlay {
-      background:
-        radial-gradient(circle at 50% 34%, rgba(235, 255, 230, 0.92) 0%, rgba(57, 255, 20, 0.48) 38%, rgba(4, 5, 4, 0.12) 78%);
+      background: radial-gradient(circle at 50% 34%, rgba(235, 255, 230, 0.85) 0%, rgba(57, 255, 20, 0.4) 42%, rgba(4, 5, 4, 0.08) 78%);
     }
     .thunder-unlock-active {
-      animation: thunderUnlockBurst 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: thunderUnlockBurst 0.38s ease-out forwards;
     }
-    .masa-eye-pulse {
-      will-change: opacity;
-      animation: eyeSlimePulse 2.6s ease-in-out infinite;
-    }
-    .diamond-glint {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: diamondTwinkle 2.1s ease-in-out infinite;
-    }
-    .diamond-glint-delay {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: diamondTwinkle 2.1s ease-in-out 0.9s infinite;
+    /* Mobile Zero-Lag Safeguards */
+    @media (max-width: 767px) {
+      .stage-laser-left,
+      .stage-laser-right,
+      .stage-laser-inner-l,
+      .stage-laser-inner-r {
+        animation: none !important;
+        opacity: 0.16;
+      }
+      .masa-card {
+        transition: none;
+      }
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -223,232 +357,167 @@
   <!-- ===================================================================== -->
   <!-- 4-DIGIT MASA PIN LOCK OVERLAY (VISIBLE FIRST ON EVERY PAGE LOAD)      -->
   <!-- ===================================================================== -->
-  <div id="pin-lock-screen" class="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center p-4 select-none" style="background-color: #000000;">
-    <!-- Mobile-Optimized Procedural Fractal Lightning & Storm Ember Canvas (No blend-mode readback) -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      <div id="pin-storm-sky" class="absolute inset-x-0 -top-12 h-[420px] transition-opacity duration-150" style="opacity: 0.28; background: radial-gradient(ellipse 62% 320px at 50% 24%, rgba(57, 255, 20, 0.34), rgba(22, 163, 74, 0.08) 50%, transparent 78%);"></div>
-      <canvas id="pin-storm-canvas" class="block w-full h-full pointer-events-none"></canvas>
+  <div id="pin-lock-screen" class="vault-grid-bg fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center px-4 py-4 select-none">
+
+    <!-- Subtle Concert Stage Beams Behind Logo (Zero Blur, 60fps Mobile) -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden flex justify-center" aria-hidden="true">
+      <div class="pin-stage-beam absolute -top-8 left-1/2 -ml-36 sm:-ml-52 w-28 sm:w-44 h-[420px] -rotate-[18deg] opacity-55"></div>
+      <div class="pin-stage-beam absolute -top-8 left-1/2 ml-8 sm:ml-8 w-28 sm:w-44 h-[420px] rotate-[18deg] opacity-55"></div>
     </div>
 
-    <div class="relative w-full max-w-xs flex flex-col items-center text-center space-y-3.5">
-      <!-- Built-In Mobile-Optimized Vector MASA Paisley Bandana Hood & Iced-Out NBA Chain -->
-      <div class="relative w-60 h-60 sm:w-72 sm:h-72 -mb-5 mx-auto flex items-center justify-center pointer-events-none select-none">
-        <div id="pin-hood-stage" class="w-full h-full hood-seamless-float flex items-center justify-center">
-          <svg viewBox="0 0 400 400" class="w-full h-full overflow-visible" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MASA Paisley Slime Hood & NBA Chain">
-            <defs>
-              <!-- Ambient Slime Backlight -->
-              <radialGradient id="hoodBackAura" cx="50%" cy="42%" r="48%">
-                <stop offset="0%" stop-color="#39FF14" stop-opacity="0.38" />
-                <stop offset="52%" stop-color="#16A34A" stop-opacity="0.14" />
-                <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-              </radialGradient>
+    <div class="relative z-10 w-full max-w-[320px] sm:max-w-[350px] flex flex-col items-center text-center space-y-3 sm:space-y-4">
 
-              <!-- 3D Sculpted Bandana Fabric Gradients -->
-              <linearGradient id="bandanaOuterGrad" x1="18%" y1="8%" x2="82%" y2="88%">
-                <stop offset="0%" stop-color="#ECFCCB" />
-                <stop offset="18%" stop-color="#86EFAC" />
-                <stop offset="46%" stop-color="#39FF14" />
-                <stop offset="78%" stop-color="#15803D" />
-                <stop offset="100%" stop-color="#052E16" />
-              </linearGradient>
-              <linearGradient id="bandanaLeftFold" x1="0%" y1="10%" x2="100%" y2="90%">
-                <stop offset="0%" stop-color="#BBF7D0" />
-                <stop offset="35%" stop-color="#22E536" />
-                <stop offset="85%" stop-color="#14532D" />
-                <stop offset="100%" stop-color="#041A0C" />
-              </linearGradient>
-              <linearGradient id="bandanaRightFold" x1="100%" y1="10%" x2="0%" y2="90%">
-                <stop offset="0%" stop-color="#D9F99D" />
-                <stop offset="38%" stop-color="#39FF14" />
-                <stop offset="82%" stop-color="#166534" />
-                <stop offset="100%" stop-color="#041A0C" />
-              </linearGradient>
-              <linearGradient id="bandanaRimStroke" x1="50%" y1="0%" x2="50%" y2="100%">
-                <stop offset="0%" stop-color="#F7FEE7" />
-                <stop offset="50%" stop-color="#39FF14" />
-                <stop offset="100%" stop-color="#15803D" stop-opacity="0.35" />
-              </linearGradient>
+      <!-- Clean Living NBA YoungBoy Hero Logo (Exact Reference Look + Smooth 3D Motion) -->
+      <div id="vault-stage" class="vault-stage relative w-[250px] sm:w-[310px] mx-auto flex items-center justify-center pointer-events-none select-none">
+        <!-- Expanding Shockwave Ring on Unlock -->
+        <div id="vault-shockwave" class="vault-shockwave-ring absolute inset-x-10 inset-y-4 rounded-full"></div>
 
-              <!-- Paisley Bandana Texture Pattern -->
-              <pattern id="masaPaisleyPat" width="38" height="38" patternUnits="userSpaceOnUse" patternTransform="rotate(14)">
-                <path d="M12 7 C17 7 20 12 18 18 C16 23 10 24 8 20 C6 16 9 12 13 13 C15 14 14 17 12 17" fill="none" stroke="#F7FEE7" stroke-width="1.35" stroke-linecap="round" opacity="0.58" />
-                <path d="M28 22 C33 22 35 27 33 32 C31 36 25 36 24 32 C23 28 26 26 29 27" fill="none" stroke="#ECFCCB" stroke-width="1.2" stroke-linecap="round" opacity="0.5" />
-                <circle cx="13" cy="14" r="1.4" fill="#FFFFFF" opacity="0.55" />
-                <circle cx="29" cy="29" r="1.2" fill="#FFFFFF" opacity="0.5" />
-                <circle cx="27" cy="10" r="1.1" fill="#ECFCCB" opacity="0.45" />
-                <circle cx="8" cy="31" r="1.1" fill="#ECFCCB" opacity="0.45" />
-                <path d="M22 6 L25 9 L22 12 L19 9 Z" fill="none" stroke="#D9F99D" stroke-width="0.9" opacity="0.45" />
-              </pattern>
+        <svg viewBox="0 0 640 360" class="w-full h-auto block overflow-visible" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated NBA YoungBoy Logo">
+          <defs>
+            <radialGradient id="pinLogoAura" cx="50%" cy="54%" r="48%">
+              <stop offset="0%" stop-color="#39FF14" stop-opacity="0.34" />
+              <stop offset="55%" stop-color="#16A34A" stop-opacity="0.1" />
+              <stop offset="100%" stop-color="#030503" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="pinSlimeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#6DFF4D" />
+              <stop offset="48%" stop-color="#39FF14" />
+              <stop offset="100%" stop-color="#16A34A" />
+            </linearGradient>
+            <linearGradient id="pinSheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+              <stop offset="50%" stop-color="#E8FFE4" stop-opacity="0.65" />
+              <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+            </linearGradient>
+            <clipPath id="pinNbaLettersClip">
+              <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+              <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+              <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
+            </clipPath>
+          </defs>
 
-              <!-- Clip Paths for Paisley Pattern -->
-              <clipPath id="hoodFabricClip">
-                <path d="M200 42 C152 44 122 82 104 134 C90 174 74 206 60 228 C102 248 150 254 200 254 C250 254 298 248 340 228 C326 206 310 174 296 134 C278 82 248 44 200 42 Z" />
-              </clipPath>
+          <!-- Soft Breathing Slime Spotlight Halo -->
+          <ellipse class="yb-aura-halo yb-glow-live transition-opacity duration-200" cx="320" cy="192" rx="255" ry="145" fill="url(#pinLogoAura)" />
 
-              <!-- Glowing Slime Eyes Gradient -->
-              <radialGradient id="slimeEyeGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#FFFFFF" />
-                <stop offset="38%" stop-color="#BBF7D0" />
-                <stop offset="72%" stop-color="#39FF14" stop-opacity="0.88" />
-                <stop offset="100%" stop-color="#39FF14" stop-opacity="0" />
-              </radialGradient>
+          <!-- Rising Minimal Neon Slime Sparks -->
+          <g fill="#39FF14">
+            <circle class="yb-spark" cx="118" cy="240" r="2.6" style="animation-delay: 0s;" />
+            <circle class="yb-spark" cx="206" cy="130" r="2" style="animation-delay: 0.9s;" />
+            <circle class="yb-spark" cx="445" cy="118" r="2.4" style="animation-delay: 1.5s;" />
+            <circle class="yb-spark" cx="526" cy="235" r="2.8" style="animation-delay: 0.5s;" />
+            <circle class="yb-spark" cx="164" cy="282" r="2.1" style="animation-delay: 2.1s;" />
+            <circle class="yb-spark" cx="484" cy="276" r="2.2" style="animation-delay: 1.8s;" />
+          </g>
 
-              <!-- Iced-Out Chrome Cuban Link Gradients -->
-              <linearGradient id="chromeLinkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FFFFFF" />
-                <stop offset="35%" stop-color="#D1D5DB" />
-                <stop offset="68%" stop-color="#6B7280" />
-                <stop offset="100%" stop-color="#E5E7EB" />
-              </linearGradient>
-              <linearGradient id="pendantFrameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FFFFFF" />
-                <stop offset="40%" stop-color="#E5E7EB" />
-                <stop offset="75%" stop-color="#9CA3AF" />
-                <stop offset="100%" stop-color="#FFFFFF" />
-              </linearGradient>
-            </defs>
-
-            <!-- Soft Radial Neon Backlight (Zero SVG Gaussian Blur Cost) -->
-            <circle cx="200" cy="170" r="168" fill="url(#hoodBackAura)" />
-            <!-- Soft Outer Halo Stroke Behind Hood -->
-            <path d="M200 42 C152 44 122 82 104 134 C90 174 74 206 60 228 C102 248 150 254 200 254 C250 254 298 248 340 228 C326 206 310 174 296 134 C278 82 248 44 200 42 Z"
-                  fill="none" stroke="#39FF14" stroke-width="10" stroke-linejoin="round" opacity="0.18" />
-
-            <!-- Outer Sculpted Paisley Bandana Hood -->
-            <g>
-              <!-- Main Hood Silhouette -->
-              <path d="M200 42 C152 44 122 82 104 134 C90 174 74 206 60 228 C102 248 150 254 200 254 C250 254 298 248 340 228 C326 206 310 174 296 134 C278 82 248 44 200 42 Z"
-                    fill="url(#bandanaOuterGrad)" stroke="url(#bandanaRimStroke)" stroke-width="2.4" />
-              <!-- Left & Right Draped Bandana Side Folds -->
-              <path d="M196 46 C158 58 134 96 118 148 C106 186 92 214 72 232 C104 244 136 248 164 244 C144 206 144 150 162 102 C172 74 184 56 196 46 Z"
-                    fill="url(#bandanaLeftFold)" opacity="0.92" />
-              <path d="M204 46 C242 58 266 96 282 148 C294 186 308 214 328 232 C296 244 264 248 236 244 C256 206 256 150 238 102 C228 74 216 56 204 46 Z"
-                    fill="url(#bandanaRightFold)" opacity="0.92" />
+          <!-- Animated Breathing NBA Block Letters + Sweeping Light Sheen -->
+          <g class="yb-letters-live">
+            <!-- Outer Pulsing Neon Slime Rim -->
+            <g class="yb-glow-live" fill="none" stroke="#39FF14" stroke-width="11" stroke-linejoin="round">
+              <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+              <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+              <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
             </g>
-
-            <!-- Clipped Paisley Bandana Pattern + Ornamental Stitched Border -->
-            <g clip-path="url(#hoodFabricClip)">
-              <rect x="52" y="38" width="296" height="224" fill="url(#masaPaisleyPat)" opacity="0.88" />
-              <!-- Ornamental Bandana Trim Bands Along Lower Hem & Side Edges -->
-              <path d="M72 222 C112 240 156 244 200 244 C244 244 288 240 328 222" fill="none" stroke="#F7FEE7" stroke-width="2" opacity="0.72" />
-              <path d="M78 212 C116 228 158 232 200 232 C242 232 284 228 322 212" fill="none" stroke="#D9F99D" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.7" />
-              <!-- Subtle Center Crown Crease Shadow -->
-              <path d="M200 44 L200 84" stroke="#052E16" stroke-width="3" stroke-linecap="round" opacity="0.45" />
+            <!-- Solid Slime-Green N B A Fill -->
+            <g fill="url(#pinSlimeGrad)">
+              <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+              <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+              <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
             </g>
-
-            <!-- Deep Pitch-Black Inner Hood Shadow Cavity -->
-            <path d="M200 84 C160 88 136 124 134 172 C133 212 154 240 200 244 C246 240 267 212 266 172 C264 124 240 88 200 84 Z"
-                  fill="#020302" stroke="#15803D" stroke-width="1.8" />
-            <!-- Inner Rim Highlight -->
-            <path d="M142 184 C138 134 162 94 200 90 C238 94 262 134 258 184" fill="none" stroke="#86EFAC" stroke-width="1.4" opacity="0.48" />
-
-            <!-- Twin Menacing Angled Glowing Slime Eyes -->
-            <g class="masa-eye-pulse">
-              <!-- Left Eye Glow & Core -->
-              <ellipse cx="174" cy="162" rx="22" ry="10" transform="rotate(14 174 162)" fill="url(#slimeEyeGlow)" />
-              <path d="M161 157 Q174 160 185 166 Q173 168 161 157 Z" fill="#FFFFFF" />
-              <!-- Right Eye Glow & Core -->
-              <ellipse cx="226" cy="162" rx="22" ry="10" transform="rotate(-14 226 162)" fill="url(#slimeEyeGlow)" />
-              <path d="M239 157 Q226 160 215 166 Q227 168 239 157 Z" fill="#FFFFFF" />
-            </g>
-
-            <!-- Iced-Out Metallic Cuban Link Chain -->
-            <g>
-              <!-- Under-Glow Reflection from Hood -->
-              <path d="M138 240 C138 292 164 318 200 318 C236 318 262 292 262 240"
-                    fill="none" stroke="#39FF14" stroke-width="14" stroke-linecap="round" opacity="0.2" />
-            <g class="masa-eye-pulse">
-              <!-- Left Eye Glow & Core -->
-              <ellipse cx="174" cy="162" rx="18" ry="8" transform="rotate(14 174 162)" fill="url(#slimeEyeGlow)" />
-              <path d="M161 157 Q174 160 185 166 Q173 168 161 157 Z" fill="#FFFFFF" />
-              <!-- Right Eye Glow & Core -->
-              <ellipse cx="226" cy="162" rx="18" ry="8" transform="rotate(-14 226 162)" fill="url(#slimeEyeGlow)" />
-              <path d="M239 157 Q226 160 215 166 Q227 168 239 157 Z" fill="#FFFFFF" />
-            </g>
-
-            <!-- Iced-Out Metallic Cuban Link Chain -->
-            <g filter="url(#chainGlow)">
-              <!-- Under-Glow Reflection from Hood -->
-              <path d="M138 240 C138 292 164 318 200 318 C236 318 262 292 262 240"
-                    fill="none" stroke="#39FF14" stroke-width="13" stroke-linecap="round" opacity="0.22" />
-              <!-- Interlocking Beveled Cuban Links -->
-              <g fill="url(#chromeLinkGrad)" stroke="#111827" stroke-width="1.1">
-                <rect x="132" y="236" width="13" height="17" rx="5" transform="rotate(-8 138 244)" />
-                <rect x="135" y="250" width="13" height="17" rx="5" transform="rotate(-14 141 258)" />
-                <rect x="140" y="264" width="13" height="17" rx="5" transform="rotate(-22 146 272)" />
-                <rect x="148" y="277" width="13" height="17" rx="5" transform="rotate(-32 154 285)" />
-                <rect x="158" y="288" width="13" height="17" rx="5" transform="rotate(-44 164 296)" />
-                <rect x="170" y="298" width="13" height="17" rx="5" transform="rotate(-62 176 306)" />
-                <rect x="183" y="305" width="14" height="16" rx="5" transform="rotate(-80 190 313)" />
-
-                <rect x="255" y="236" width="13" height="17" rx="5" transform="rotate(8 261 244)" />
-                <rect x="252" y="250" width="13" height="17" rx="5" transform="rotate(14 258 258)" />
-                <rect x="247" y="264" width="13" height="17" rx="5" transform="rotate(22 253 272)" />
-                <rect x="239" y="277" width="13" height="17" rx="5" transform="rotate(32 245 285)" />
-                <rect x="229" y="288" width="13" height="17" rx="5" transform="rotate(44 235 296)" />
-                <rect x="217" y="298" width="13" height="17" rx="5" transform="rotate(62 223 306)" />
-                <rect x="203" y="305" width="14" height="16" rx="5" transform="rotate(80 210 313)" />
-              </g>
-
-              <!-- Diamond Bail Connector -->
-              <rect x="194" y="311" width="12" height="15" rx="3" fill="url(#pendantFrameGrad)" stroke="#111827" stroke-width="1.2" />
-
-              <!-- Chamfered Iced-Out NBA Pendant -->
-              <g transform="translate(172 323)">
-                <polygon points="8,0 48,0 56,8 56,34 48,42 8,42 0,34 0,8" fill="#070A07" stroke="url(#pendantFrameGrad)" stroke-width="2.8" />
-                <polygon points="10,4 46,4 52,10 52,32 46,38 10,38 4,32 4,10" fill="none" stroke="#39FF14" stroke-width="1" opacity="0.65" />
-                <text x="28" y="26" text-anchor="middle" fill="#FFFFFF" font-family="Oswald, Impact, sans-serif" font-size="18" font-weight="700" letter-spacing="2">NBA</text>
-                <rect x="11" y="30.5" width="34" height="2.6" rx="1.3" fill="#39FF14" />
+            <!-- Clipped Diagonal Light-Sheen Gliding Across N B A -->
+            <g clip-path="url(#pinNbaLettersClip)">
+              <g class="yb-sheen-bar">
+                <polygon points="240,80 325,80 265,295 180,295" fill="url(#pinSheenGrad)" />
               </g>
             </g>
+          </g>
 
-            <!-- Animated Diamond Sparkle Glints -->
-            <g fill="#FFFFFF">
-              <path class="diamond-glint" d="M174 328 L176 320 L178 328 L186 330 L178 332 L176 340 L174 332 L166 330 Z" />
-              <path class="diamond-glint-delay" d="M225 352 L226.5 346 L228 352 L234 353.5 L228 355 L226.5 361 L225 355 L219 353.5 Z" />
-              <path class="diamond-glint" d="M150 284 L151.2 279 L152.4 284 L157 285.2 L152.4 286.4 L151.2 291 L150 286.4 L145.5 285.2 Z" />
-            </g>
+          <!-- Kinetic Energy Ghost Trail Behind Silhouette -->
+          <path class="yb-silhouette-echo" fill="#39FF14" d="M351 14 L357 18 L351 31 L354 34 L352 40 L359 46 L355 53 L352 56 L349 78 L344 102 L339 122 L335 136 L336 155 L338 175 L341 194 L341 210 L347 218 L352 225 L350 232 L377 246 L406 265 L434 283 L459 300 L456 305 L461 302 L468 299 L476 297 L474 301 L466 306 L473 309 L482 310 L495 307 L502 310 L499 317 L486 327 L471 338 L460 344 L454 335 L446 318 L428 310 L398 297 L366 282 L334 267 L308 255 L296 259 L272 271 L244 286 L218 302 L196 316 L198 321 L194 329 L181 336 L162 341 L144 340 L138 335 L141 329 L154 324 L169 320 L171 316 L177 317 L174 314 L176 310 L182 312 L180 306 L184 305 L188 311 L184 306 L201 294 L221 279 L242 262 L263 245 L283 231 L282 223 L285 213 L289 204 L287 190 L281 177 L269 188 L256 203 L243 218 L242 227 L239 228 L236 224 L232 232 L229 232 L232 224 L225 232 L222 231 L227 222 L219 228 L217 226 L223 219 L210 219 L209 217 L219 215 L234 211 L243 198 L252 184 L261 168 L268 154 L276 146 L285 141 L283 136 L280 132 L277 127 L275 122 L276 117 L277 112 L281 110 L284 106 L288 107 L292 104 L295 108 L300 107 L304 112 L309 116 L314 121 L317 128 L323 118 L329 98 L335 76 L340 53 L341 47 L337 42 L342 31 Z" />
+
+          <!-- Floating Stark-White YoungBoy Silhouette (Levitates Independently in 3D Relief) -->
+          <path class="yb-silhouette-live" fill="#FFFFFF" d="M351 14 L357 18 L351 31 L354 34 L352 40 L359 46 L355 53 L352 56 L349 78 L344 102 L339 122 L335 136 L336 155 L338 175 L341 194 L341 210 L347 218 L352 225 L350 232 L377 246 L406 265 L434 283 L459 300 L456 305 L461 302 L468 299 L476 297 L474 301 L466 306 L473 309 L482 310 L495 307 L502 310 L499 317 L486 327 L471 338 L460 344 L454 335 L446 318 L428 310 L398 297 L366 282 L334 267 L308 255 L296 259 L272 271 L244 286 L218 302 L196 316 L198 321 L194 329 L181 336 L162 341 L144 340 L138 335 L141 329 L154 324 L169 320 L171 316 L177 317 L174 314 L176 310 L182 312 L180 306 L184 305 L188 311 L184 306 L201 294 L221 279 L242 262 L263 245 L283 231 L282 223 L285 213 L289 204 L287 190 L281 177 L269 188 L256 203 L243 218 L242 227 L239 228 L236 224 L232 232 L229 232 L232 224 L225 232 L222 231 L227 222 L219 228 L217 226 L223 219 L210 219 L209 217 L219 215 L234 211 L243 198 L252 184 L261 168 L268 154 L276 146 L285 141 L283 136 L280 132 L277 127 L275 122 L276 117 L277 112 L281 110 L284 106 L288 107 L292 104 L295 108 L300 107 L304 112 L309 116 L314 121 L317 128 L323 118 L329 98 L335 76 L340 53 L341 47 L337 42 L342 31 Z" />
+        </svg>
+      </div>
+
+      <!-- Status Telemetry & YoungBoy MASA Header -->
+      <div class="space-y-1">
+        <div id="vault-telemetry-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slime/10 border border-slime/35 text-[10px] font-mono uppercase tracking-[0.2em] text-slime transition-colors">
+          <span id="vault-telemetry-dot" class="w-1.5 h-1.5 rounded-full bg-slime"></span>
+          <span id="vault-telemetry-text">4KT VAULT LOCKED</span>
+        </div>
+        <h2 class="font-tour text-2xl sm:text-[26px] uppercase tracking-[0.22em] text-stark pt-0.5">
+          NEVER BROKE <span class="text-slime">AGAIN</span>
+        </h2>
+        <div class="w-36 mx-auto pt-0.5" aria-hidden="true">
+          <svg viewBox="0 0 180 12" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 2 H178 L158 3.5 C150 3.5 148 9 146 9 C144 9 143 3.5 139 3.5 L100 3.5 C96 3.5 95 11.5 92.5 11.5 C90 11.5 89 3.5 85 3.5 L52 3.5 C48 3.5 47 8 45 8 C43 8 42 3.5 38 3.5 L18 3.5 Z" fill="#39FF14" opacity="0.85" />
           </svg>
         </div>
       </div>
 
-      <div>
-        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-slime/15 border border-slime/35 text-[10px] font-tour uppercase tracking-widest text-slime mb-1.5">
-          <span>🔒 MASA VAULT LOCKED</span>
-        </div>
-        <h2 class="font-tour text-xl uppercase tracking-[0.2em] text-stark">Enter 4-Digit PIN</h2>
-        <p class="text-xs text-ash mt-1">Authorized access only &bull; Enter PIN to unlock sheet</p>
+      <!-- Glowing Tactical PIN Indicators -->
+      <div id="pin-dots-row" class="flex items-center justify-center gap-3.5 py-0.5">
+        <span data-pin-dot="0" class="w-9 h-2 rounded-full border border-slime/35 bg-obsidian transition-all duration-150"></span>
+        <span data-pin-dot="1" class="w-9 h-2 rounded-full border border-slime/35 bg-obsidian transition-all duration-150"></span>
+        <span data-pin-dot="2" class="w-9 h-2 rounded-full border border-slime/35 bg-obsidian transition-all duration-150"></span>
+        <span data-pin-dot="3" class="w-9 h-2 rounded-full border border-slime/35 bg-obsidian transition-all duration-150"></span>
       </div>
 
-      <!-- 4 PIN Dots -->
-      <div id="pin-dots-row" class="flex items-center justify-center gap-4 py-1">
-        <span data-pin-dot="0" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-100"></span>
-        <span data-pin-dot="1" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-100"></span>
-        <span data-pin-dot="2" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-100"></span>
-        <span data-pin-dot="3" class="w-3.5 h-3.5 rounded-full border-2 border-slime/40 bg-void transition-all duration-100"></span>
-      </div>
+      <div id="pin-error-msg" class="h-4 text-[11px] font-mono uppercase tracking-wider font-semibold text-acid"></div>
 
-      <div id="pin-error-msg" class="h-4 text-xs font-semibold text-acid"></div>
-
-      <!-- Tactile 0-9 Keypad -->
-      <div class="grid grid-cols-3 gap-2.5 w-full">
-        <button type="button" data-pin-key="1" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">1</button>
-        <button type="button" data-pin-key="2" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">2</button>
-        <button type="button" data-pin-key="3" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">3</button>
-        <button type="button" data-pin-key="4" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">4</button>
-        <button type="button" data-pin-key="5" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">5</button>
-        <button type="button" data-pin-key="6" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">6</button>
-        <button type="button" data-pin-key="7" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">7</button>
-        <button type="button" data-pin-key="8" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">8</button>
-        <button type="button" data-pin-key="9" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">9</button>
-        <button type="button" id="btn-pin-clear" class="pin-btn py-3.5 rounded-xl bg-void hover:bg-surface border border-slime/15 text-xs font-tour uppercase tracking-wider text-ash hover:text-stark transition-colors">Clear</button>
-        <button type="button" data-pin-key="0" class="pin-btn py-3.5 rounded-xl bg-obsidian hover:bg-surface active:bg-slime active:text-void border border-slime/20 hover:border-slime/50 font-tour text-xl text-stark transition-colors">0</button>
-        <button type="button" id="btn-pin-back" class="pin-btn py-3.5 rounded-xl bg-void hover:bg-surface border border-slime/15 text-xs font-tour uppercase tracking-wider text-ash hover:text-acid transition-colors">⌫ Del</button>
+      <!-- Sculpted Obsidian-Chrome Tactile Keypad (Fits 1 Mobile Screen, Zero Scroll) -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-3.5 w-full max-w-[272px] pt-0.5">
+        <button type="button" data-pin-key="1" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>1</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">&nbsp;</span>
+        </button>
+        <button type="button" data-pin-key="2" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>2</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">ABC</span>
+        </button>
+        <button type="button" data-pin-key="3" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>3</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">DEF</span>
+        </button>
+        <button type="button" data-pin-key="4" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>4</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">GHI</span>
+        </button>
+        <button type="button" data-pin-key="5" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>5</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">JKL</span>
+        </button>
+        <button type="button" data-pin-key="6" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>6</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">MNO</span>
+        </button>
+        <button type="button" data-pin-key="7" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>7</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">PQRS</span>
+        </button>
+        <button type="button" data-pin-key="8" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>8</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">TUV</span>
+        </button>
+        <button type="button" data-pin-key="9" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>9</span>
+          <span class="text-[8px] font-mono tracking-widest text-ash/50 -mt-1">WXYZ</span>
+        </button>
+        <button type="button" id="btn-pin-clear" class="vault-key-util h-14 sm:h-16 rounded-2xl flex items-center justify-center text-[11px] font-mono uppercase tracking-widest text-ash hover:text-stark hover:border-slime/40">
+          CLR
+        </button>
+        <button type="button" data-pin-key="0" class="vault-key h-14 sm:h-16 rounded-2xl flex flex-col items-center justify-center font-tour text-2xl text-stark">
+          <span>0</span>
+          <span class="text-[8px] font-mono tracking-widest text-slime/50 -mt-1">+</span>
+        </button>
+        <button type="button" id="btn-pin-back" class="vault-key-util h-14 sm:h-16 rounded-2xl flex items-center justify-center text-sm font-mono text-ash hover:text-acid hover:border-acid/45">
+          ⌫
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- Full-Screen Thunder Flash Burst on Successful 4th PIN Digit -->
+  <!-- Full-Screen Emerald Shock Flash Burst on Successful 4th PIN Digit -->
   <div id="thunder-unlock-flash" class="pointer-events-none fixed inset-0 z-[120] opacity-0 thunder-unlock-overlay" aria-hidden="true"></div>
 
   <!-- ===================================================================== -->
@@ -470,46 +539,46 @@
         <circle cx="12" cy="12" r="9"></circle>
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path>
       </svg>
-      <span id="live-clock" class="text-[11px] font-semibold tabular-nums tracking-wider text-stark">--:--:--</span>
-    </div>
-
-    <!-- Top-Right Corner Glowing Green Cloud Presence Pill -->
-    <button id="top-right-cloud-pill" type="button" title="100% Online · Click to copy synced device link"
-      class="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/40 hover:border-slime slime-glow-sm transition cursor-pointer">
-      <span id="top-right-cloud-emoji" class="green-cloud-offline leading-none" aria-hidden="true">
-        <svg class="w-4 h-4 block" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-          <path d="M6.5 19h11a4.5 4.5 0 00.9-8.91A6 6 0 006.35 8.2 4 4 0 006.5 19z"/>
-        </svg>
-      </span>
-      <span id="top-right-cloud-label" class="font-tour text-[11px] uppercase tracking-[0.16em] text-ash">OFFLINE</span>
-    </button>
-
-    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-6 pb-5 flex flex-col items-center text-center">
-
-      <!-- Centered Detailed NBA YoungBoy Inline SVG Logo (Zero SVG Blur Filter Overhead) -->
+      <!-- Centered Detailed NBA YoungBoy Inline SVG Logo (Smooth 60fps Living Motion) -->
       <div class="w-[190px] sm:w-[245px] mx-auto flex items-center justify-center">
-        <svg viewBox="0 0 640 360" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NBA YoungBoy MASA Tour Logo">
+        <svg viewBox="0 0 640 360" class="w-full h-auto block overflow-visible" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NBA YoungBoy MASA Tour Logo">
           <defs>
             <linearGradient id="slimeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#39FF14" />
-              <stop offset="55%" stop-color="#22E536" />
+              <stop offset="0%" stop-color="#6DFF4D" />
+              <stop offset="50%" stop-color="#39FF14" />
               <stop offset="100%" stop-color="#16A34A" />
             </linearGradient>
+            <linearGradient id="hdrSheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+              <stop offset="50%" stop-color="#E8FFE4" stop-opacity="0.55" />
+              <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+            </linearGradient>
+            <clipPath id="hdrNbaLettersClip">
+              <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+              <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+              <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
+            </clipPath>
           </defs>
-          <!-- Soft Neon Glow Backing Layer -->
-          <g fill="none" stroke="#39FF14" stroke-width="8" stroke-linejoin="round" opacity="0.2">
-            <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
-            <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
-            <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
+          <!-- Breathing NBA Letters + Sweeping Neon Sheen -->
+          <g class="yb-letters-live">
+            <g class="yb-glow-live" fill="none" stroke="#39FF14" stroke-width="9" stroke-linejoin="round">
+              <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+              <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+              <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
+            </g>
+            <g fill="url(#slimeGrad)">
+              <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
+              <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
+              <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
+            </g>
+            <g clip-path="url(#hdrNbaLettersClip)">
+              <g class="yb-sheen-bar">
+                <polygon points="240,80 325,80 265,295 180,295" fill="url(#hdrSheenGrad)" />
+              </g>
+            </g>
           </g>
-          <!-- Bold Block N B A Letters -->
-          <g fill="url(#slimeGrad)">
-            <path d="M131 104 H171 L205 198 V104 H243 V274 H204 L169 178 V274 H131 Z" />
-            <path fill-rule="evenodd" d="M263 104 H326 C356 104 373 116 373 142 C373 160 363 172 346 177 C367 182 378 197 378 221 C378 256 357 274 320 274 H263 Z M302 132 H321 C332 132 337 137 337 146 C337 156 331 161 320 161 H302 Z M302 193 H323 C336 193 342 199 342 212 C342 225 335 231 322 231 H302 Z" />
-            <path fill-rule="evenodd" d="M412 104 H478 L508 274 H466 L461 241 H426 L421 274 H382 Z M444 143 L432 210 H456 Z" />
-          </g>
-          <!-- Detailed White Silhouette -->
-          <path fill="#FFFFFF" d="M351 14 L357 18 L351 31 L354 34 L352 40 L359 46 L355 53 L352 56 L349 78 L344 102 L339 122 L335 136 L336 155 L338 175 L341 194 L341 210 L347 218 L352 225 L350 232 L377 246 L406 265 L434 283 L459 300 L456 305 L461 302 L468 299 L476 297 L474 301 L466 306 L473 309 L482 310 L495 307 L502 310 L499 317 L486 327 L471 338 L460 344 L454 335 L446 318 L428 310 L398 297 L366 282 L334 267 L308 255 L296 259 L272 271 L244 286 L218 302 L196 316 L198 321 L194 329 L181 336 L162 341 L144 340 L138 335 L141 329 L154 324 L169 320 L171 316 L177 317 L174 314 L176 310 L182 312 L180 306 L184 305 L188 311 L184 306 L201 294 L221 279 L242 262 L263 245 L283 231 L282 223 L285 213 L289 204 L287 190 L281 177 L269 188 L256 203 L243 218 L242 227 L239 228 L236 224 L232 232 L229 232 L232 224 L225 232 L222 231 L227 222 L219 228 L217 226 L223 219 L210 219 L209 217 L219 215 L234 211 L243 198 L252 184 L261 168 L268 154 L276 146 L285 141 L283 136 L280 132 L277 127 L275 122 L276 117 L277 112 L281 110 L284 106 L288 107 L292 104 L295 108 L300 107 L304 112 L309 116 L314 121 L317 128 L323 118 L329 98 L335 76 L340 53 L341 47 L337 42 L342 31 Z" />
+          <!-- Floating Stark-White Silhouette -->
+          <path class="yb-silhouette-live" fill="#FFFFFF" d="M351 14 L357 18 L351 31 L354 34 L352 40 L359 46 L355 53 L352 56 L349 78 L344 102 L339 122 L335 136 L336 155 L338 175 L341 194 L341 210 L347 218 L352 225 L350 232 L377 246 L406 265 L434 283 L459 300 L456 305 L461 302 L468 299 L476 297 L474 301 L466 306 L473 309 L482 310 L495 307 L502 310 L499 317 L486 327 L471 338 L460 344 L454 335 L446 318 L428 310 L398 297 L366 282 L334 267 L308 255 L296 259 L272 271 L244 286 L218 302 L196 316 L198 321 L194 329 L181 336 L162 341 L144 340 L138 335 L141 329 L154 324 L169 320 L171 316 L177 317 L174 314 L176 310 L182 312 L180 306 L184 305 L188 311 L184 306 L201 294 L221 279 L242 262 L263 245 L283 231 L282 223 L285 213 L289 204 L287 190 L281 177 L269 188 L256 203 L243 218 L242 227 L239 228 L236 224 L232 232 L229 232 L232 224 L225 232 L222 231 L227 222 L219 228 L217 226 L223 219 L210 219 L209 217 L219 215 L234 211 L243 198 L252 184 L261 168 L268 154 L276 146 L285 141 L283 136 L280 132 L277 127 L275 122 L276 117 L277 112 L281 110 L284 106 L288 107 L292 104 L295 108 L300 107 L304 112 L309 116 L314 121 L317 128 L323 118 L329 98 L335 76 L340 53 L341 47 L337 42 L342 31 Z" />
         </svg>
       </div>
 
@@ -1472,234 +1541,6 @@
       const counterAnimations = new Map();
 
       // ---------------------------------------------------------------------
-      // MOBILE-OPTIMIZED PROCEDURAL FRACTAL LIGHTNING & STORM EMBER ENGINE
-      // (Zero shadowBlur passes + Capped DPR + Frame Pacing for Smooth Mobile)
-      // ---------------------------------------------------------------------
-      let stormAnimFrame = null;
-      let stormBolts = [];
-      let stormEmbers = [];
-      let stormNextStrikeAt = 0;
-      let stormLastFrameAt = 0;
-      let stormCanvasWidth = 0;
-      let stormCanvasHeight = 0;
-      let stormIsMobile = window.innerWidth < 768;
-
-      function resizePinStormCanvas() {
-        stormIsMobile = window.innerWidth < 768;
-        // Cap DPR to 1 on mobile and 1.5 on desktop (avoids 9x Retina GPU bottleneck)
-        const dpr = stormIsMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-        const canvas = document.getElementById('pin-storm-canvas');
-        if (canvas) {
-          stormCanvasWidth = window.innerWidth;
-          stormCanvasHeight = window.innerHeight;
-          canvas.width = Math.floor(stormCanvasWidth * dpr);
-          canvas.height = Math.floor(stormCanvasHeight * dpr);
-          const ctx = canvas.getContext('2d', { alpha: true });
-          if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-      }
-
-      function seedStormEmbers() {
-        stormEmbers = [];
-        const count = stormIsMobile ? 14 : Math.min(28, Math.max(18, Math.floor(window.innerWidth / 48)));
-        for (let i = 0; i < count; i++) {
-          stormEmbers.push({
-            x: Math.random() * (stormCanvasWidth || window.innerWidth),
-            y: Math.random() * (stormCanvasHeight || window.innerHeight),
-            vx: (Math.random() - 0.5) * 0.4,
-            vy: -(0.35 + Math.random() * 0.75),
-            r: 1 + Math.random() * 1.8,
-            alpha: 0.25 + Math.random() * 0.55,
-            phase: Math.random() * Math.PI * 2,
-          });
-        }
-      }
-
-      function buildFractalPath(x1, y1, x2, y2, displace, depth) {
-        if (depth <= 0) {
-          return [{ x: x1, y: y1 }, { x: x2, y: y2 }];
-        }
-        const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * displace;
-        const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * displace * 0.6;
-        const left = buildFractalPath(x1, y1, midX, midY, displace * 0.55, depth - 1);
-        const right = buildFractalPath(midX, midY, x2, y2, displace * 0.55, depth - 1);
-        return left.slice(0, -1).concat(right);
-      }
-
-      function triggerHoodStrikePulse() {
-        const hoodEl = document.getElementById('pin-hood-stage');
-        const skyEl = document.getElementById('pin-storm-sky');
-        if (hoodEl) {
-          hoodEl.classList.remove('hood-strike-flash');
-          void hoodEl.offsetWidth;
-          hoodEl.classList.add('hood-strike-flash');
-          setTimeout(() => hoodEl.classList.remove('hood-strike-flash'), 340);
-        }
-        if (skyEl) {
-          skyEl.style.opacity = '0.82';
-          setTimeout(() => {
-            skyEl.style.opacity = '0.28';
-          }, 150);
-        }
-      }
-
-      function spawnLightningBolt(burstMode = false) {
-        const w = stormCanvasWidth || window.innerWidth;
-        const h = stormCanvasHeight || window.innerHeight;
-        const centerX = w * 0.5;
-        const hoodY = Math.min(h * 0.28, 240);
-
-        const fromSide = Math.random();
-        let startX;
-        const startY = -10;
-        if (fromSide < 0.35) {
-          startX = centerX - (90 + Math.random() * Math.min(280, w * 0.34));
-        } else if (fromSide < 0.7) {
-          startX = centerX + (90 + Math.random() * Math.min(280, w * 0.34));
-        } else {
-          startX = centerX + (Math.random() - 0.5) * 180;
-        }
-
-        const endX = centerX + (Math.random() - 0.5) * (burstMode ? 260 : 160);
-        const endY = hoodY + (Math.random() - 0.15) * 160;
-
-        const fractalDepth = stormIsMobile ? 4 : 5;
-        const mainPoints = buildFractalPath(startX, startY, endX, endY, Math.min(115, w * 0.14), fractalDepth);
-        const branches = [];
-        const branchCount = burstMode ? 3 : (stormIsMobile ? 1 : 2);
-        for (let b = 0; b < branchCount; b++) {
-          const anchorIdx = Math.floor(mainPoints.length * (0.25 + Math.random() * 0.5));
-          const anchor = mainPoints[anchorIdx];
-          if (!anchor) continue;
-          const bx = anchor.x + (Math.random() - 0.5) * 170;
-          const by = anchor.y + 45 + Math.random() * 120;
-          branches.push(buildFractalPath(anchor.x, anchor.y, bx, by, 38, 2));
-        }
-
-        stormBolts.push({
-          main: mainPoints,
-          branches,
-          life: 1,
-          decay: burstMode ? 0.036 : 0.055 + Math.random() * 0.025,
-          width: burstMode ? 3.2 : 2 + Math.random() * 1.2,
-        });
-
-        triggerHoodStrikePulse();
-      }
-
-      function drawBoltSegments(ctx, points, strokeStyle, lineWidth) {
-        if (!points || points.length < 2) return;
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-          ctx.lineTo(points[i].x, points[i].y);
-        }
-        ctx.strokeStyle = strokeStyle;
-        ctx.lineWidth = lineWidth;
-        ctx.stroke();
-      }
-
-      function renderPinStormFrame(now) {
-        if (sessionUnlocked) {
-          stormAnimFrame = null;
-          return;
-        }
-        stormAnimFrame = requestAnimationFrame(renderPinStormFrame);
-
-        // Pace mobile to ~30fps (~32ms) so touch input & PIN taps stay instantaneous
-        const minDelta = stormIsMobile ? 32 : 16;
-        if (now - stormLastFrameAt < minDelta) return;
-        const dtScale = Math.min(2, (now - (stormLastFrameAt || now)) / 16.67);
-        stormLastFrameAt = now;
-
-        const canvas = document.getElementById('pin-storm-canvas');
-        const ctx = canvas ? canvas.getContext('2d') : null;
-        if (!ctx) return;
-
-        ctx.clearRect(0, 0, stormCanvasWidth, stormCanvasHeight);
-
-        // 1. Update & render drifting neon slime embers (layered circles — zero shadowBlur)
-        for (let i = 0; i < stormEmbers.length; i++) {
-          const p = stormEmbers[i];
-          p.x += (p.vx + Math.sin(now * 0.0014 + p.phase) * 0.2) * dtScale;
-          p.y += p.vy * dtScale;
-          if (p.y < -12) {
-            p.y = stormCanvasHeight + 12;
-            p.x = Math.random() * stormCanvasWidth;
-          }
-          if (p.x < -12) p.x = stormCanvasWidth + 12;
-          if (p.x > stormCanvasWidth + 12) p.x = -12;
-
-          const twinkle = 0.55 + 0.45 * Math.sin(now * 0.004 + p.phase);
-          const alpha = p.alpha * twinkle;
-
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r * 2.5, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(57, 255, 20, ${(alpha * 0.22).toFixed(3)})`;
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(134, 239, 172, ${alpha.toFixed(3)})`;
-          ctx.fill();
-        }
-
-        // 2. Spawn live fractal lightning strikes every 1.1s - 2.3s
-        if (now >= stormNextStrikeAt) {
-          spawnLightningBolt(false);
-          if (!stormIsMobile && Math.random() < 0.4) {
-            setTimeout(() => {
-              if (!sessionUnlocked) spawnLightningBolt(false);
-            }, 95);
-          }
-          stormNextStrikeAt = now + (stormIsMobile ? 1200 : 950) + Math.random() * 1200;
-        }
-
-        // 3. Render active fractal bolts with fast multi-pass plasma strokes (zero shadowBlur)
-        if (stormBolts.length) {
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          for (let i = stormBolts.length - 1; i >= 0; i--) {
-            const bolt = stormBolts[i];
-            const flicker = bolt.life > 0.55 ? (Math.random() > 0.22 ? 1 : 0.45) : 1;
-            const a = Math.max(0, bolt.life * flicker);
-
-            drawBoltSegments(ctx, bolt.main, `rgba(57, 255, 20, ${(a * 0.24).toFixed(3)})`, bolt.width * 4.4);
-            drawBoltSegments(ctx, bolt.main, `rgba(57, 255, 20, ${(a * 0.65).toFixed(3)})`, bolt.width * 1.9);
-            drawBoltSegments(ctx, bolt.main, `rgba(255, 255, 255, ${(a * 0.96).toFixed(3)})`, Math.max(1, bolt.width * 0.6));
-
-            for (let b = 0; b < bolt.branches.length; b++) {
-              drawBoltSegments(ctx, bolt.branches[b], `rgba(57, 255, 20, ${(a * 0.32).toFixed(3)})`, bolt.width * 2.1);
-              drawBoltSegments(ctx, bolt.branches[b], `rgba(240, 255, 240, ${(a * 0.8).toFixed(3)})`, 0.9);
-            }
-
-            bolt.life -= bolt.decay * dtScale;
-            if (bolt.life <= 0) {
-              stormBolts.splice(i, 1);
-            }
-          }
-        }
-      }
-
-      function startPinStorm() {
-        resizePinStormCanvas();
-        if (!stormEmbers.length) seedStormEmbers();
-        if (!stormAnimFrame) {
-          stormLastFrameAt = performance.now();
-          stormNextStrikeAt = stormLastFrameAt + 280;
-          stormAnimFrame = requestAnimationFrame(renderPinStormFrame);
-        }
-      }
-
-      function stopPinStorm() {
-        if (stormAnimFrame) {
-          cancelAnimationFrame(stormAnimFrame);
-          stormAnimFrame = null;
-        }
-        stormBolts = [];
-      }
-
-      // ---------------------------------------------------------------------
       // DATA MIGRATION & LOCAL / EMBEDDED STORAGE
       // ---------------------------------------------------------------------
       function migrateLegacyBackup(raw) {
@@ -2108,22 +1949,66 @@
       // ---------------------------------------------------------------------
       // 4-DIGIT MASA PIN LOCK GATE LOGIC
       // ---------------------------------------------------------------------
-      function updatePinDots() {
+      function updatePinDots(statusOverride = null) {
         const dots = document.querySelectorAll('[data-pin-dot]');
+        const arcs = document.querySelectorAll('[data-vault-arc]');
+        const stage = document.getElementById('vault-stage');
+        const badge = document.getElementById('vault-telemetry-badge');
+        const dotInd = document.getElementById('vault-telemetry-dot');
+        const textInd = document.getElementById('vault-telemetry-text');
+
         dots.forEach((dot, idx) => {
-          if (idx < pinBuffer.length) {
-            dot.classList.add('bg-slime', 'border-slime', 'scale-110');
-            dot.classList.remove('bg-void', 'border-slime/40');
+          if (statusOverride === 'error') {
+            dot.classList.add('bg-acid', 'border-acid');
+            dot.classList.remove('bg-slime', 'border-slime', 'bg-obsidian', 'border-slime/35', 'slime-glow-sm');
+          } else if (idx < pinBuffer.length) {
+            dot.classList.add('bg-slime', 'border-slime', 'slime-glow-sm');
+            dot.classList.remove('bg-obsidian', 'border-slime/35', 'bg-acid', 'border-acid');
           } else {
-            dot.classList.remove('bg-slime', 'border-slime', 'scale-110');
-            dot.classList.add('bg-void', 'border-slime/40');
+            dot.classList.remove('bg-slime', 'border-slime', 'slime-glow-sm', 'bg-acid', 'border-acid');
+            dot.classList.add('bg-obsidian', 'border-slime/35');
           }
         });
+
+        arcs.forEach((arc, idx) => {
+          if (statusOverride === 'error') {
+            arc.setAttribute('stroke', '#FACC15');
+            arc.setAttribute('opacity', '0.9');
+          } else if (idx < pinBuffer.length) {
+            arc.setAttribute('stroke', '#39FF14');
+            arc.setAttribute('opacity', '0.98');
+          } else {
+            arc.setAttribute('stroke', '#39FF14');
+            arc.setAttribute('opacity', '0.1');
+          }
+        });
+
+        if (stage) {
+          stage.classList.remove('vault-charge-1', 'vault-charge-2', 'vault-charge-3', 'vault-charge-4');
+          if (pinBuffer.length > 0 && statusOverride !== 'error') {
+            stage.classList.add(`vault-charge-${pinBuffer.length}`);
+          }
+        }
+
+        if (badge && dotInd && textInd) {
+          if (statusOverride === 'granted') {
+            badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slime text-void text-[10px] font-mono font-bold uppercase tracking-[0.2em] slime-glow-sm transition-colors';
+            dotInd.className = 'w-1.5 h-1.5 rounded-full bg-void';
+            textInd.textContent = 'SLIME ACCESS GRANTED';
+          } else if (statusOverride === 'error') {
+            badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-acid/15 border border-acid text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-acid transition-colors';
+            dotInd.className = 'w-1.5 h-1.5 rounded-full bg-acid';
+            textInd.textContent = 'ACCESS DENIED';
+          } else {
+            badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slime/10 border border-slime/35 text-[10px] font-mono uppercase tracking-[0.2em] text-slime transition-colors';
+            dotInd.className = 'w-1.5 h-1.5 rounded-full bg-slime';
+            textInd.textContent = pinBuffer.length > 0 ? `4KT KEY ${pinBuffer.length}/4` : '4KT VAULT LOCKED';
+          }
+        }
       }
 
       function unlockDashboardUI() {
         sessionUnlocked = true;
-        stopPinStorm();
         pinBuffer = '';
         updatePinDots();
         const lockScreen = document.getElementById('pin-lock-screen');
@@ -2151,20 +2036,24 @@
         if (main) main.classList.add('hidden');
         if (footer) footer.classList.add('hidden');
         if (lockScreen) lockScreen.classList.remove('hidden');
-        startPinStorm();
       }
 
       function triggerThunderUnlockFlash() {
-        spawnLightningBolt(true);
-        spawnLightningBolt(true);
         const flashEl = document.getElementById('thunder-unlock-flash');
+        const waveEl = document.getElementById('vault-shockwave');
+        if (waveEl) {
+          waveEl.classList.remove('vault-shockwave-active');
+          void waveEl.offsetWidth;
+          waveEl.classList.add('vault-shockwave-active');
+          setTimeout(() => waveEl.classList.remove('vault-shockwave-active'), 480);
+        }
         if (!flashEl) return;
         flashEl.classList.remove('thunder-unlock-active');
         void flashEl.offsetWidth;
         flashEl.classList.add('thunder-unlock-active');
         setTimeout(() => {
           flashEl.classList.remove('thunder-unlock-active');
-        }, 560);
+        }, 420);
       }
 
       function handlePinDigit(digit) {
@@ -2178,24 +2067,33 @@
         pinBuffer += String(digit);
         updatePinDots();
 
+        const stageEl = document.getElementById('vault-stage');
+        if (stageEl) {
+          stageEl.classList.remove('yb-tap-kick');
+          void stageEl.offsetWidth;
+          stageEl.classList.add('yb-tap-kick');
+        }
+
         if (pinBuffer.length === 4) {
           const enteredHash = hashPin(pinBuffer);
           const expectedHash = state.pinHash || DEFAULT_PIN_HASH;
           if (enteredHash === expectedHash) {
+            updatePinDots('granted');
             triggerThunderUnlockFlash();
-            setTimeout(() => unlockDashboardUI(), 110);
+            setTimeout(() => unlockDashboardUI(), 220);
           } else {
+            updatePinDots('error');
             const dotsRow = document.getElementById('pin-dots-row');
             if (dotsRow) {
               dotsRow.classList.remove('pin-shake');
               void dotsRow.offsetWidth;
               dotsRow.classList.add('pin-shake');
             }
-            if (errEl) errEl.textContent = 'Incorrect PIN — Try Again';
+            if (errEl) errEl.textContent = 'INVALID PASSCODE — RETRY';
             setTimeout(() => {
               pinBuffer = '';
               updatePinDots();
-            }, 340);
+            }, 420);
           }
         }
       }
@@ -2214,7 +2112,7 @@
         if (!el) return;
         const target = Number(targetValue) || 0;
         const prev = Number(el.dataset.numVal);
-        if (Number.isNaN(prev)) {
+        if (window.innerWidth < 768 || Number.isNaN(prev)) {
           el.dataset.numVal = String(target);
           el.textContent = formatter(target);
           return;
@@ -3718,13 +3616,6 @@
         startLiveClock();
         initCloudSyncFromHashOrStorage();
         updatePinDots();
-        window.addEventListener('resize', () => {
-          if (!sessionUnlocked) {
-            resizePinStormCanvas();
-            seedStormEmbers();
-          }
-        });
-        startPinStorm();
       }
 
       if (document.readyState === 'loading') {
@@ -3732,9 +3623,6 @@
       } else {
         init();
       }
-      window.addEventListener('load', () => {
-        if (!sessionUnlocked) startPinStorm();
-      });
     })();
   </script>
 </body>
