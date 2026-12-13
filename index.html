@@ -104,11 +104,11 @@
     .slime-glow-sm {
       box-shadow: 0 0 10px rgba(57, 255, 20, 0.16);
     }
-    /* GPU-Composited Glowing Green Cloud (Transform + Opacity Only — Zero Mobile Lag) */
+    /* GPU-Composited Live Presence Cloud (Explicit CSS Rules for Mobile & Desktop Reliability) */
     @keyframes greenCloudPulse {
       0%, 100% {
         transform: scale(1) translateZ(0);
-        opacity: 0.88;
+        opacity: 0.9;
       }
       50% {
         transform: scale(1.1) translateZ(0);
@@ -118,29 +118,38 @@
     .green-cloud-active {
       display: inline-flex;
       align-items: center;
-      color: #39FF14;
+      color: #39FF14 !important;
       will-change: transform, opacity;
       animation: greenCloudPulse 2.2s ease-in-out infinite;
     }
     .red-cloud-active {
       display: inline-flex;
       align-items: center;
-      color: #FF3B30;
+      color: #FF3B30 !important;
       will-change: transform, opacity;
       animation: greenCloudPulse 1.6s ease-in-out infinite;
     }
     .blue-cloud-active {
       display: inline-flex;
       align-items: center;
-      color: #00C8FF;
+      color: #00C8FF !important;
       will-change: transform, opacity;
       animation: greenCloudPulse 1.4s ease-in-out infinite;
     }
-    .cloud-glow-red {
-      box-shadow: 0 0 14px rgba(255, 59, 48, 0.38);
+    .presence-pill-green {
+      border-color: rgba(57, 255, 20, 0.55) !important;
+      color: #39FF14 !important;
+      box-shadow: 0 0 12px rgba(57, 255, 20, 0.22) !important;
     }
-    .cloud-glow-blue {
-      box-shadow: 0 0 14px rgba(0, 200, 255, 0.42);
+    .presence-pill-red {
+      border-color: rgba(255, 59, 48, 0.85) !important;
+      color: #FF3B30 !important;
+      box-shadow: 0 0 14px rgba(255, 59, 48, 0.42) !important;
+    }
+    .presence-pill-blue {
+      border-color: rgba(0, 200, 255, 0.85) !important;
+      color: #00C8FF !important;
+      box-shadow: 0 0 14px rgba(0, 200, 255, 0.45) !important;
     }
     .green-cloud-offline {
       display: inline-flex;
@@ -562,7 +571,7 @@
       <span id="live-clock" class="text-[11px] sm:text-xs font-semibold tabular-nums text-stark">00:00:00</span>
     </div>
 
-    <!-- Top-Right Corner Glowing Green Cloud Live Presence Pill -->
+    <!-- Top-Right Corner Color-Coded Live Presence Cloud Pill (Green=1, Red=2, Blue=3+) -->
     <button id="top-right-cloud-pill" type="button" title="Local Only · Click to connect 100% Online sync" class="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/20 hover:border-slime/50 transition cursor-pointer">
       <span id="top-right-cloud-emoji" class="green-cloud-offline leading-none" aria-hidden="true">
         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
@@ -826,7 +835,7 @@
             <h2 class="font-tour text-base sm:text-lg uppercase tracking-wider text-stark">Sister-in-Law Payback Tracker</h2>
             <span id="sil-rent-buffer-pill" class="hidden px-2 py-0.5 rounded bg-slime/10 border border-slime/30 text-[10px] font-semibold text-slime tabular-nums">+₱5,000 incoming from Rent buffer</span>
           </div>
-          <p class="text-xs text-ash mt-0.5">Stays synced across all months and included in your downloadable HTML backup.</p>
+          <p class="text-xs text-ash mt-0.5">Tap <strong class="text-slime">🧾 + Proof</strong> on any payback entry to save Ref # &amp; compressed GCash screenshot across all devices.</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -873,22 +882,34 @@
         </div>
       </div>
 
-      <!-- Quick Inline Log Payback Form -->
-      <form id="form-sil-payback" class="hidden rounded-xl bg-void border border-slime/30 p-4 grid grid-cols-1 sm:grid-cols-12 gap-3">
-        <div class="sm:col-span-3">
-          <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Amount (₱)</label>
-          <input id="sil-amount" type="number" min="1" step="1" required placeholder="2000" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slime/25 text-xs tabular-nums text-stark placeholder-ash focus:outline-none focus:border-slime" />
+      <!-- Quick Inline Log Payback Form (Includes Optional Screenshot Proof Upload) -->
+      <form id="form-sil-payback" class="hidden rounded-xl bg-void border border-slime/30 p-4 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Amount (₱)</label>
+            <input id="sil-amount" type="number" min="1" step="1" required placeholder="2000" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slime/25 text-xs tabular-nums text-stark placeholder-ash focus:outline-none focus:border-slime" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Date</label>
+            <input id="sil-date" type="date" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slime/25 text-xs text-stark focus:outline-none focus:border-slime" />
+          </div>
+          <div class="sm:col-span-4">
+            <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Note / Method</label>
+            <input id="sil-note" type="text" required placeholder="GCash / Bank Transfer" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slime/25 text-xs text-stark placeholder-ash focus:outline-none focus:border-slime" />
+          </div>
+          <div class="sm:col-span-2 flex items-end">
+            <button type="submit" class="w-full py-2 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold transition">Log</button>
+          </div>
         </div>
-        <div class="sm:col-span-3">
-          <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Date</label>
-          <input id="sil-date" type="date" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slime/25 text-xs text-stark focus:outline-none focus:border-slime" />
-        </div>
-        <div class="sm:col-span-4">
-          <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Note / Method</label>
-          <input id="sil-note" type="text" required placeholder="GCash / Bank Transfer" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slime/25 text-xs text-stark placeholder-ash focus:outline-none focus:border-slime" />
-        </div>
-        <div class="sm:col-span-2 flex items-end">
-          <button type="submit" class="w-full py-2 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold transition">Log</button>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slime/10">
+          <input id="sil-inline-ref" type="text" placeholder="Optional Ref # (e.g. 9048118746603)" class="w-full sm:w-64 px-2.5 py-1.5 rounded-lg bg-obsidian border border-slime/20 text-[11px] font-mono text-stark placeholder-ash focus:outline-none focus:border-slime" />
+          <div class="flex items-center gap-2">
+            <span id="sil-inline-img-status" class="text-[10px] text-ash"></span>
+            <label for="sil-inline-file" class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/35 text-[11px] font-semibold text-slime transition">
+              📷 Attach Proof
+              <input id="sil-inline-file" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
         </div>
       </form>
 
@@ -1121,7 +1142,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL: GCASH / INSTAPAY RECEIPT & REFERENCE VAULT                     -->
+  <!-- MODAL: GCASH / INSTAPAY RECEIPT & REFERENCE VAULT (EXPENSES + SIL)    -->
   <!-- ===================================================================== -->
   <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-xl bg-obsidian border border-slime/35 p-5 sm:p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
@@ -1129,7 +1150,7 @@
         <div class="min-w-0">
           <div class="inline-flex items-center gap-1.5 text-[10px] font-tour uppercase tracking-widest text-slime">
             <span>🧾</span>
-            <span>GCash / InstaPay Receipt Vault</span>
+            <span id="modal-receipt-kicker">GCash / InstaPay Receipt Vault</span>
           </div>
           <h3 id="modal-receipt-title" class="font-tour text-lg uppercase tracking-wider text-stark truncate mt-0.5">Receipt Details</h3>
           <p id="modal-receipt-sub" class="text-[11px] text-ash tabular-nums">₱0 &bull; Paid ✓</p>
@@ -1138,6 +1159,7 @@
       </div>
 
       <form id="form-receipt" class="space-y-3">
+        <input id="receipt-target-type" type="hidden" value="expense" />
         <input id="receipt-exp-id" type="hidden" />
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1168,14 +1190,14 @@
 
         <div>
           <label class="block text-[10px] uppercase tracking-wider text-ash mb-1">Notes (Optional)</label>
-          <input id="receipt-notes" type="text" placeholder="e.g. Paid to Kelvin Aguilar" class="w-full px-3 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark placeholder-ash focus:outline-none focus:border-slime" />
+          <input id="receipt-notes" type="text" placeholder="e.g. Paid to Kelvin Aguilar / Sister-in-Law" class="w-full px-3 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark placeholder-ash focus:outline-none focus:border-slime" />
         </div>
 
         <!-- Compressed Receipt Screenshot Uploader & Preview -->
         <div class="rounded-xl bg-void border border-slime/20 p-3.5 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <div class="text-[11px] font-semibold text-stark">Receipt Screenshot</div>
+              <div class="text-[11px] font-semibold text-stark">Receipt Screenshot Proof</div>
               <div id="receipt-img-meta" class="text-[10px] text-ash">Auto-compressed for instant cloud sync across devices</div>
             </div>
             <label for="receipt-file-input" class="cursor-pointer px-3 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/40 text-[11px] font-bold text-slime transition shrink-0">
@@ -1387,6 +1409,19 @@
       const LEGACY_BROKEN_PIN_HASH = '4dd01193';
       const LOCAL_STORAGE_KEY = 'masa_ph_budget_vault_v11';
       const CLOUD_CONFIG_KEY = 'masa_ph_cloud_config_v1';
+      const CLIENT_TAB_ID_KEY = 'masa_presence_tab_id_v1';
+
+      function getPersistentTabClientId() {
+        try {
+          const existing = sessionStorage.getItem(CLIENT_TAB_ID_KEY);
+          if (existing) return existing;
+          const created = 'dev-' + Math.random().toString(36).slice(2, 10);
+          sessionStorage.setItem(CLIENT_TAB_ID_KEY, created);
+          return created;
+        } catch (_) {
+          return 'dev-' + Math.random().toString(36).slice(2, 10);
+        }
+      }
 
       function hashPin(pinStr) {
         const salted = 'MASA_VAULT_SALT_' + String(pinStr || '');
@@ -1398,7 +1433,6 @@
         return (h >>> 0).toString(16).padStart(8, '0');
       }
 
-      // Compute default PIN (2026) hash dynamically so it always matches hashPin('2026')
       const DEFAULT_PIN_HASH = hashPin('2026');
 
       const CATEGORIES = [
@@ -1466,6 +1500,7 @@
                 amount: 9500,
                 date: '2026-12-01',
                 note: 'Initial Payback Given',
+                receipt: undefined,
               },
             ],
           },
@@ -1654,9 +1689,11 @@
       let activeVaultRoom = DEFAULT_VAULT_ROOM;
       let firestoreDb = null;
       let firestoreDocRef = null;
+      let presenceDocRef = null;
       let unsubscribeSnapshot = null;
+      let unsubscribePresence = null;
       let isApplyingRemoteSnapshot = false;
-      const sessionClientId = 'dev-' + Math.random().toString(36).slice(2, 10);
+      const sessionClientId = getPersistentTabClientId();
       let presenceHeartbeatTimer = null;
       let presenceSweepTimer = null;
       let latestPresenceMap = {};
@@ -1664,11 +1701,23 @@
       let undoSnapshot = null;
       let undoTimer = null;
       let pendingReceiptImageData = '';
+      let pendingSilInlineImageData = '';
 
       let chartCashflow = null;
       let chartDoughnut = null;
       let chartTrend = null;
       const counterAnimations = new Map();
+
+      function normalizeReceipt(r) {
+        if (!r || typeof r !== 'object') return undefined;
+        return {
+          channel: String(r.channel || 'GCash InstaPay'),
+          refNo: String(r.refNo || ''),
+          paidDate: String(r.paidDate || ''),
+          notes: String(r.notes || ''),
+          imageData: typeof r.imageData === 'string' ? r.imageData : '',
+        };
+      }
 
       // ---------------------------------------------------------------------
       // DATA MIGRATION & LOCAL / EMBEDDED STORAGE
@@ -1701,15 +1750,8 @@
                 scheduled: Boolean(e.scheduled),
                 dueNote: e.dueNote ? String(e.dueNote) : undefined,
                 receipt:
-                  e.receipt && typeof e.receipt === 'object'
-                    ? {
-                        channel: String(e.receipt.channel || 'GCash InstaPay'),
-                        refNo: String(e.receipt.refNo || ''),
-                        paidDate: String(e.receipt.paidDate || ''),
-                        notes: String(e.receipt.notes || ''),
-                        imageData: typeof e.receipt.imageData === 'string' ? e.receipt.imageData : '',
-                      }
-                    : e.id === 'dec-1'
+                  normalizeReceipt(e.receipt) ||
+                  (e.id === 'dec-1'
                     ? {
                         channel: 'GCash InstaPay',
                         refNo: '9048118746603',
@@ -1717,10 +1759,14 @@
                         notes: 'Paid to Kelvin Aguilar',
                         imageData: '',
                       }
-                    : undefined,
+                    : undefined),
               }))
             : [],
         }));
+
+        const rawSilPayments = Array.isArray(raw.sisterInLaw?.payments)
+          ? raw.sisterInLaw.payments
+          : defaults.sisterInLaw.payments;
 
         return {
           version: 11,
@@ -1736,9 +1782,13 @@
             : defaults.recurringTemplate,
           sisterInLaw: {
             targetOwed: Number(raw.sisterInLaw?.targetOwed) || 0,
-            payments: Array.isArray(raw.sisterInLaw?.payments)
-              ? raw.sisterInLaw.payments
-              : defaults.sisterInLaw.payments,
+            payments: rawSilPayments.map((p) => ({
+              id: String(p.id || 'sil-' + Math.random().toString(36).slice(2, 8)),
+              amount: Math.max(0, Number(p.amount) || 0),
+              date: String(p.date || ''),
+              note: String(p.note || 'Payback'),
+              receipt: normalizeReceipt(p.receipt),
+            })),
           },
           activityLog: Array.isArray(raw.activityLog) ? raw.activityLog.slice(0, 30) : defaults.activityLog,
           months: normalizedMonths,
@@ -1746,7 +1796,6 @@
       }
 
       function loadInitialState() {
-        // 1. Check embedded offline snapshot inside <script id="embedded-vault-data">
         let embeddedState = null;
         try {
           const el = document.getElementById('embedded-vault-data');
@@ -1757,7 +1806,6 @@
           console.warn('Embedded snapshot parse skipped:', err);
         }
 
-        // 2. Check browser localStorage
         let localState = null;
         try {
           const rawLocal = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -1812,7 +1860,7 @@
       }
 
       // ---------------------------------------------------------------------
-      // 100% ONLINE CLOUD SYNC (FIRESTORE + #sync= DEVICE LINK)
+      // 100% ONLINE CLOUD SYNC + CLOCK-SKEW-SAFE DEDICATED PRESENCE DOC
       // ---------------------------------------------------------------------
       function parseFirebaseConfigInput(rawInput) {
         const text = String(rawInput || '').trim();
@@ -1895,75 +1943,99 @@
           if (disconnectBtn) disconnectBtn.classList.remove('hidden');
           if (cornerPill && cornerEmoji && cornerLabel) {
             const count = Math.max(1, Number(activeCount) || 1);
+            cornerPill.classList.remove('presence-pill-green', 'presence-pill-red', 'presence-pill-blue');
             if (count >= 3) {
-              cornerPill.className =
-                'absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-[#00C8FF]/70 hover:border-[#00C8FF] cloud-glow-blue transition cursor-pointer';
+              cornerPill.classList.add('presence-pill-blue');
+              cornerPill.style.borderColor = '#00C8FF';
               cornerPill.title = `${count} devices online · Click to copy synced device link`;
               cornerEmoji.className = 'blue-cloud-active leading-none';
-              cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-[#00C8FF]';
+              cornerEmoji.style.color = '#00C8FF';
+              cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em]';
+              cornerLabel.style.color = '#00C8FF';
               cornerLabel.textContent = `LIVE · ${count} ON`;
             } else if (count === 2) {
-              cornerPill.className =
-                'absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-[#FF3B30]/70 hover:border-[#FF3B30] cloud-glow-red transition cursor-pointer';
+              cornerPill.classList.add('presence-pill-red');
+              cornerPill.style.borderColor = '#FF3B30';
               cornerPill.title = `2 devices online · Click to copy synced device link`;
               cornerEmoji.className = 'red-cloud-active leading-none';
-              cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-[#FF3B30]';
+              cornerEmoji.style.color = '#FF3B30';
+              cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em]';
+              cornerLabel.style.color = '#FF3B30';
               cornerLabel.textContent = 'LIVE · 2 ON';
             } else {
-              cornerPill.className =
-                'absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/50 hover:border-slime slime-glow-sm transition cursor-pointer';
+              cornerPill.classList.add('presence-pill-green');
+              cornerPill.style.borderColor = 'rgba(57, 255, 20, 0.55)';
               cornerPill.title = `${label || '100% Online'} · Click to copy synced device link`;
               cornerEmoji.className = 'green-cloud-active leading-none';
-              cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-slime';
+              cornerEmoji.style.color = '#39FF14';
+              cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em]';
+              cornerLabel.style.color = '#39FF14';
               cornerLabel.textContent = 'LIVE';
             }
           }
         } else {
+          if (badge) {
+            badge.textContent = label || 'Local Only';
+            badge.className = 'px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash';
+          }
           if (disconnectBtn) disconnectBtn.classList.add('hidden');
           if (cornerPill && cornerEmoji && cornerLabel) {
-            cornerPill.className =
-              'absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/20 hover:border-slime/50 transition cursor-pointer';
+            cornerPill.classList.remove('presence-pill-green', 'presence-pill-red', 'presence-pill-blue');
+            cornerPill.style.borderColor = '';
             cornerPill.title = 'Local Only · Click to connect 100% Online sync';
             cornerEmoji.className = 'green-cloud-offline leading-none';
+            cornerEmoji.style.color = '';
             cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-ash';
+            cornerLabel.style.color = '';
             cornerLabel.textContent = 'OFFLINE';
           }
         }
       }
 
+      // Tolerant 45s window handles phone vs laptop clock skew without false drops
       function recomputeActivePresenceCount() {
         if (!activeCloudConfig) return;
-        const cutoff = Date.now() - 15000;
-        const count = Object.values(latestPresenceMap || {}).filter((ts) => Number(ts) >= cutoff).length;
-        activeOnlineCount = Math.max(1, count);
+        const now = Date.now();
+        const activeIds = new Set([sessionClientId]);
+        Object.entries(latestPresenceMap || {}).forEach(([id, ts]) => {
+          const numTs = Number(ts);
+          if (id && numTs > 0 && Math.abs(now - numTs) <= 45000) {
+            activeIds.add(id);
+          }
+        });
+        activeOnlineCount = activeIds.size;
         updateCloudSyncBadge(true, `100% Online · ${activeVaultRoom}`, activeOnlineCount);
       }
 
       async function sendPresencePing() {
-        if (!firestoreDocRef || document.hidden) return;
+        const targetRef = presenceDocRef || firestoreDocRef;
+        if (!targetRef || document.hidden) return;
         try {
           const now = Date.now();
+          latestPresenceMap[sessionClientId] = now;
           const presenceUpdate = { [sessionClientId]: now };
-          // Auto-prune dead device keys older than 45s so Firestore stays clean
-          Object.entries(latestPresenceMap || {}).forEach(([id, ts]) => {
-            if (id !== sessionClientId && Number(ts) < now - 45000) {
+          Object.entries(latestPresenceMap).forEach(([id, ts]) => {
+            if (id !== sessionClientId && Math.abs(now - Number(ts)) > 90000) {
               presenceUpdate[id] = deleteField();
+              delete latestPresenceMap[id];
             }
           });
-          latestPresenceMap[sessionClientId] = now;
-          await setDoc(firestoreDocRef, { presence: presenceUpdate }, { merge: true });
+          await setDoc(targetRef, { clients: presenceUpdate }, { merge: true });
+          recomputeActivePresenceCount();
         } catch (_) {}
       }
 
       function clearPresencePing() {
-        if (!firestoreDocRef) return;
+        const targetRef = presenceDocRef || firestoreDocRef;
+        if (!targetRef) return;
         try {
           delete latestPresenceMap[sessionClientId];
           setDoc(
-            firestoreDocRef,
-            { presence: { [sessionClientId]: deleteField() } },
+            targetRef,
+            { clients: { [sessionClientId]: deleteField() } },
             { merge: true }
           ).catch(() => {});
+          recomputeActivePresenceCount();
         } catch (_) {}
       }
 
@@ -1971,13 +2043,12 @@
         if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
         if (presenceSweepTimer) clearInterval(presenceSweepTimer);
         sendPresencePing();
-        // Fast 6s heartbeat + 3s local expiry sweep for near-instant accuracy
         presenceHeartbeatTimer = setInterval(() => {
           if (!document.hidden) sendPresencePing();
-        }, 6000);
+        }, 5000);
         presenceSweepTimer = setInterval(() => {
           if (!document.hidden && activeCloudConfig) recomputeActivePresenceCount();
-        }, 3000);
+        }, 2500);
       }
 
       async function pushStateToCloud() {
@@ -1988,7 +2059,6 @@
             {
               payload: JSON.stringify(state),
               updatedAt: state.updatedAt,
-              presence: { [sessionClientId]: Date.now() },
             },
             { merge: true }
           );
@@ -2006,6 +2076,10 @@
             unsubscribeSnapshot();
             unsubscribeSnapshot = null;
           }
+          if (unsubscribePresence) {
+            unsubscribePresence();
+            unsubscribePresence = null;
+          }
 
           const appName = 'masa-cloud-' + configObj.projectId;
           const existing = getApps().find((a) => a.name === appName);
@@ -2019,6 +2093,7 @@
 
           firestoreDb = getFirestore(fbApp);
           firestoreDocRef = doc(firestoreDb, 'artifacts', resolvedAppId, 'public', 'data', 'masaVaults', cleanRoom);
+          presenceDocRef = doc(firestoreDb, 'artifacts', resolvedAppId, 'public', 'data', 'masaVaults', cleanRoom + '__presence');
 
           activeCloudConfig = configObj;
           activeVaultRoom = cleanRoom;
@@ -2036,20 +2111,24 @@
             await pushStateToCloud();
           }
 
+          // Lightweight presence-only listener (never slowed down by receipt screenshots)
+          unsubscribePresence = onSnapshot(
+            presenceDocRef,
+            (pSnap) => {
+              const pData = pSnap.exists() ? pSnap.data() : null;
+              latestPresenceMap = pData && pData.clients && typeof pData.clients === 'object' ? { ...pData.clients } : {};
+              latestPresenceMap[sessionClientId] = Date.now();
+              recomputeActivePresenceCount();
+            },
+            () => {}
+          );
+
           unsubscribeSnapshot = onSnapshot(
             firestoreDocRef,
             (snap) => {
               if (!snap.exists()) return;
               const data = snap.data();
-              if (!data) return;
-
-              // Count active screens on the sheet within last 15 seconds
-              if (data.presence && typeof data.presence === 'object') {
-                latestPresenceMap = { ...data.presence };
-                recomputeActivePresenceCount();
-              }
-
-              if (!data.payload) return;
+              if (!data || !data.payload) return;
               try {
                 const remoteState = migrateLegacyBackup(JSON.parse(data.payload));
                 if (remoteState && (remoteState.updatedAt || 0) > (state.updatedAt || 0)) {
@@ -2081,7 +2160,6 @@
       }
 
       function initCloudSyncFromHashOrStorage() {
-        // 1. Check URL #sync= device link first
         const hash = window.location.hash || '';
         const match = hash.match(/#sync=([A-Za-z0-9+/=]+)/);
         if (match && match[1]) {
@@ -2092,7 +2170,6 @@
           }
         }
 
-        // 2. Check saved localStorage cloud config
         try {
           const savedRaw = localStorage.getItem(CLOUD_CONFIG_KEY);
           if (savedRaw) {
@@ -2104,7 +2181,6 @@
           }
         } catch (_) {}
 
-        // 3. Check environment __firebase_config if running inside hosted preview
         if (typeof __firebase_config !== 'undefined' && __firebase_config) {
           try {
             const envCfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
@@ -2206,6 +2282,10 @@
         if (main) main.classList.remove('hidden');
         if (footer) footer.classList.remove('hidden');
         renderAll();
+        if (activeCloudConfig) {
+          sendPresencePing();
+          recomputeActivePresenceCount();
+        }
       }
 
       function lockDashboardUI() {
@@ -2606,7 +2686,8 @@
         const totalGiven = (sil.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
         const lines = ['Sister-in-Law Payback Tracker Summary:', ''];
         (sil.payments || []).forEach((p) => {
-          lines.push(`• ${p.date}: ${formatPeso(p.amount)} (${p.note})`);
+          const refTag = p.receipt?.refNo ? ` · Ref #${p.receipt.refNo}` : '';
+          lines.push(`• ${p.date}: ${formatPeso(p.amount)} (${p.note}${refTag})`);
         });
         lines.push('', `Total Given So Far: ${formatPeso(totalGiven)}`);
         if (sil.targetOwed > 0) {
@@ -2654,7 +2735,6 @@
         if (!info) return;
         const m = info.month;
 
-        // Top 4 KPIs
         animateValue(document.getElementById('kpi-funds'), info.fundsAvailable);
         const coPart = state.carryoverEnabled && info.carryoverIn !== 0
           ? ` (${info.carryoverIn > 0 ? '+' : ''}${formatPeso(info.carryoverIn)} carryover)`
@@ -2698,7 +2778,6 @@
           document.getElementById('kpi-balance-sub').textContent = 'Balanced (₱0 carryover)';
         }
 
-        // Partial Payments & Funding Progress Bar
         document.getElementById('pp-month-label').textContent = m.label;
         document.getElementById('toggle-carryover').checked = Boolean(state.carryoverEnabled);
 
@@ -2742,11 +2821,9 @@
           coOutEl.className = 'mt-1 text-base font-bold tabular-nums text-stark';
         }
 
-        // Transfer quick-fill buttons
         document.getElementById('btn-fill-due-now').textContent = `Fill Due Now (${formatPeso(info.unpaidImmediateFromDad)})`;
         document.getElementById('btn-fill-full-rem').textContent = `Fill Full Remaining (${formatPeso(info.unpaidFullFromDad)})`;
 
-        // Incoming Transfers List
         const trList = document.getElementById('transfers-list');
         if (!m.transfers.length) {
           trList.innerHTML = `<div class="px-4 py-3 text-xs text-ash">No transfers logged for ${escapeHtml(m.label)} yet. Click <strong class="text-slime">+ Log Transfer</strong> when Daddy sends funds.</div>`;
@@ -2778,7 +2855,6 @@
         animateValue(document.getElementById('sil-total-given'), totalGiven);
         document.getElementById('sil-count-sub').textContent = `${payments.length} payment${payments.length === 1 ? '' : 's'} logged`;
 
-        // Check active month Rent buffer
         const info = metricsMap.get(state.activeMonth);
         const bufferPill = document.getElementById('sil-rent-buffer-pill');
         if (info && info.rentSilBuffer > 0) {
@@ -2810,20 +2886,37 @@
           histList.innerHTML = '<div class="px-4 py-3 text-xs text-ash">No payback entries logged yet.</div>';
         } else {
           histList.innerHTML = payments
-            .map(
-              (p) => `
-              <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-surface/40">
-                <div class="min-w-0">
-                  <div class="font-medium text-stark truncate">${escapeHtml(p.note)}</div>
-                  <div class="text-[11px] text-ash">${escapeHtml(p.date)}</div>
+            .map((p) => {
+              const hasProof = Boolean(p.receipt && (p.receipt.refNo || p.receipt.imageData || p.receipt.notes));
+              const refLabel = p.receipt?.refNo
+                ? `Ref #${p.receipt.refNo.length > 10 ? p.receipt.refNo.slice(-6) : p.receipt.refNo}`
+                : 'Proof';
+              return `
+                <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-surface/40">
+                  <div class="min-w-0">
+                    <div class="font-medium text-stark truncate">${escapeHtml(p.note)}</div>
+                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span class="text-[11px] text-ash">${escapeHtml(p.date)}</span>
+                      <button type="button" data-open-sil-receipt="${escapeHtml(p.id)}"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition whitespace-nowrap ${
+                          hasProof
+                            ? 'bg-slime/15 text-slime border border-slime/45 hover:bg-slime/25'
+                            : 'bg-obsidian text-ash border border-dashed border-slime/25 hover:text-slime hover:border-slime/60'
+                        }"
+                        title="View or upload Sister-in-Law payback screenshot proof">
+                        <span>🧾</span>
+                        <span>${hasProof ? escapeHtml(refLabel) : '+ Proof'}</span>
+                        ${p.receipt?.imageData ? '<span title="Screenshot attached">📷</span>' : ''}
+                      </button>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <span class="font-bold tabular-nums text-slime">${formatPeso(p.amount)}</span>
+                    <button type="button" data-delete-sil="${escapeHtml(p.id)}" class="text-ash hover:text-acid transition text-sm" title="Delete entry">&times;</button>
+                  </div>
                 </div>
-                <div class="flex items-center gap-3 shrink-0">
-                  <span class="font-bold tabular-nums text-slime">${formatPeso(p.amount)}</span>
-                  <button type="button" data-delete-sil="${escapeHtml(p.id)}" class="text-ash hover:text-acid transition text-sm" title="Delete entry">&times;</button>
-                </div>
-              </div>
-            `
-            )
+              `;
+            })
             .join('');
         }
       }
@@ -2834,7 +2927,6 @@
 
         document.getElementById('ledger-title').textContent = `${m.label} Expense Ledger`;
 
-        // Due-date alerts banner
         const alertsBar = document.getElementById('due-alerts-bar');
         const alertsContent = document.getElementById('due-alerts-content');
         const pendingWithDue = m.expenses
@@ -2974,7 +3066,6 @@
         const fundsData = sorted.map((m) => metricsMap.get(m.id)?.fundsAvailable || 0);
         const expensesData = sorted.map((m) => metricsMap.get(m.id)?.totalActualBudget || 0);
 
-        // 1. Monthly Cash Flow Bar Chart
         const cfCanvas = document.getElementById('chart-cashflow');
         if (cfCanvas) {
           if (chartCashflow) chartCashflow.destroy();
@@ -3017,7 +3108,6 @@
           });
         }
 
-        // 2. Category Breakdown Doughnut (Active Month)
         const activeM = state.months.find((m) => m.id === state.activeMonth);
         document.getElementById('doughnut-subtitle').textContent = `${activeM ? activeM.label : ''} expense share`;
         const catTotals = {};
@@ -3072,7 +3162,6 @@
             .join('');
         }
 
-        // 3. Spending vs Funding Trend Line
         const trCanvas = document.getElementById('chart-trend');
         if (trCanvas) {
           if (chartTrend) chartTrend.destroy();
@@ -3229,11 +3318,9 @@
         const cloneDoc = document.documentElement.cloneNode(true);
         const embeddedScript = cloneDoc.querySelector('#embedded-vault-data');
         if (embeddedScript) {
-          // Strip any sensitive tokens and embed clean JSON safely
           const cleanPayload = JSON.stringify(state).replace(new RegExp('<' + '/script>', 'gi'), '<\\/script>');
           embeddedScript.textContent = cleanPayload;
         }
-        // Ensure exported snapshot always starts on the PIN Lock Screen
         const lockEl = cloneDoc.querySelector('#pin-lock-screen');
         const headerEl = cloneDoc.querySelector('#app-header');
         const mainEl = cloneDoc.querySelector('#app-main');
@@ -3304,7 +3391,7 @@
       }
 
       // ---------------------------------------------------------------------
-      // GCASH / INSTAPAY RECEIPT & REFERENCE VAULT HELPERS
+      // GCASH / INSTAPAY RECEIPT & PROOF VAULT (EXPENSES + SISTER-IN-LAW)
       // ---------------------------------------------------------------------
       function updateReceiptPreviewUI(dataUrl, labelName = 'receipt') {
         const wrap = document.getElementById('receipt-preview-wrap');
@@ -3360,7 +3447,6 @@
               };
 
               let result = tryEncode(680, 0.58);
-              // Keep well under Firestore 1MB document cap
               if (result.length > 95000) result = tryEncode(520, 0.45);
               if (result.length > 95000) result = tryEncode(400, 0.36);
               resolve(result);
@@ -3380,7 +3466,9 @@
         const r = exp.receipt || {};
         pendingReceiptImageData = r.imageData || '';
 
+        document.getElementById('receipt-target-type').value = 'expense';
         document.getElementById('receipt-exp-id').value = exp.id;
+        document.getElementById('modal-receipt-kicker').textContent = 'GCash / InstaPay Receipt Vault';
         document.getElementById('modal-receipt-title').textContent = exp.name;
         document.getElementById('modal-receipt-sub').textContent = `${formatPeso(exp.amount)} • ${m.label} • Paid ✓`;
         document.getElementById('receipt-channel').value = r.channel || 'GCash InstaPay';
@@ -3388,6 +3476,26 @@
         document.getElementById('receipt-ref').value = r.refNo || '';
         document.getElementById('receipt-notes').value = r.notes || '';
         updateReceiptPreviewUI(pendingReceiptImageData, exp.name);
+        openModal('modal-receipt');
+      }
+
+      function openSilReceiptModal(silId) {
+        const payment = (state.sisterInLaw?.payments || []).find((p) => p.id === silId);
+        if (!payment) return;
+
+        const r = payment.receipt || {};
+        pendingReceiptImageData = r.imageData || '';
+
+        document.getElementById('receipt-target-type').value = 'sil';
+        document.getElementById('receipt-exp-id').value = payment.id;
+        document.getElementById('modal-receipt-kicker').textContent = 'Sister-in-Law Payback Proof Vault';
+        document.getElementById('modal-receipt-title').textContent = payment.note || 'Payback Entry';
+        document.getElementById('modal-receipt-sub').textContent = `${formatPeso(payment.amount)} • ${payment.date || 'Logged'}`;
+        document.getElementById('receipt-channel').value = r.channel || 'GCash InstaPay';
+        document.getElementById('receipt-date').value = r.paidDate || payment.date || new Date().toISOString().slice(0, 10);
+        document.getElementById('receipt-ref').value = r.refNo || '';
+        document.getElementById('receipt-notes').value = r.notes || '';
+        updateReceiptPreviewUI(pendingReceiptImageData, `sil-${payment.date || 'payback'}`);
         openModal('modal-receipt');
       }
 
@@ -3423,7 +3531,6 @@
       }
 
       function bindEvents() {
-        // PIN Keypad & Physical Keyboard
         document.querySelectorAll('[data-pin-key]').forEach((btn) => {
           btn.addEventListener('click', () => handlePinDigit(btn.getAttribute('data-pin-key')));
         });
@@ -3450,14 +3557,12 @@
           }
         });
 
-        // Lock screen button
         document.getElementById('btn-header-lock')?.addEventListener('click', lockDashboardUI);
         document.getElementById('btn-lock-now')?.addEventListener('click', () => {
           closeModal('modal-vault');
           lockDashboardUI();
         });
 
-        // Update PIN
         document.getElementById('btn-save-pin')?.addEventListener('click', () => {
           const input = document.getElementById('input-new-pin');
           const val = String(input?.value || '').trim();
@@ -3471,12 +3576,10 @@
           showToast('4-Digit PIN updated! Download index.html if updating GitHub.');
         });
 
-        // Modal Close Triggers
         document.querySelectorAll('[data-close-modal]').forEach((btn) => {
           btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
         });
 
-        // Header & Section Action Buttons
         document.getElementById('btn-header-add-expense')?.addEventListener('click', () => openModal('modal-expense'));
         document.getElementById('btn-ledger-add-expense')?.addEventListener('click', () => openModal('modal-expense'));
         document.getElementById('btn-header-copy-pending')?.addEventListener('click', copyPendingRequest);
@@ -3532,6 +3635,10 @@
             unsubscribeSnapshot();
             unsubscribeSnapshot = null;
           }
+          if (unsubscribePresence) {
+            unsubscribePresence();
+            unsubscribePresence = null;
+          }
           if (presenceHeartbeatTimer) {
             clearInterval(presenceHeartbeatTimer);
             presenceHeartbeatTimer = null;
@@ -3543,6 +3650,7 @@
           latestPresenceMap = {};
           activeCloudConfig = null;
           firestoreDocRef = null;
+          presenceDocRef = null;
           try {
             localStorage.removeItem(CLOUD_CONFIG_KEY);
             history.replaceState(null, '', window.location.pathname);
@@ -3551,7 +3659,6 @@
           showToast('Disconnected cloud sync (switched to Local Auto-Save).');
         });
 
-        // Month Tab Selection
         document.getElementById('month-tabs')?.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-select-month]');
           if (!btn) return;
@@ -3560,13 +3667,11 @@
           renderAll();
         });
 
-        // Auto Carryover Toggle
         document.getElementById('toggle-carryover')?.addEventListener('change', (e) => {
           state.carryoverEnabled = Boolean(e.target.checked);
           commitStateChange(`Toggled Auto Carryover ${state.carryoverEnabled ? 'ON' : 'OFF'}`);
         });
 
-        // Transfer Form Toggle & Quick-Fill
         const transferForm = document.getElementById('form-transfer');
         function openTransferForm() {
           if (!transferForm) return;
@@ -3627,13 +3732,33 @@
           commitStateChange(`Removed transfer in ${m.label}`);
         });
 
-        // Sister-in-Law Payback Tracker Events
+        // Sister-in-Law Payback Tracker Events (with Inline Screenshot Proof)
         document.getElementById('btn-copy-sil')?.addEventListener('click', copySisterInLawSummary);
         document.getElementById('btn-toggle-sil-form')?.addEventListener('click', () => {
           const form = document.getElementById('form-sil-payback');
           form.classList.toggle('hidden');
           const dateEl = document.getElementById('sil-date');
           if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+        });
+
+        document.getElementById('sil-inline-file')?.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const compressed = await compressReceiptImage(file);
+            const approxTotal = JSON.stringify(state).length + compressed.length;
+            if (approxTotal > 880000) {
+              showToast('Cloud vault is near 1MB limit — remove an older receipt photo first.');
+              return;
+            }
+            pendingSilInlineImageData = compressed;
+            const statusEl = document.getElementById('sil-inline-img-status');
+            if (statusEl) statusEl.textContent = 'Screenshot attached ✓';
+            showToast('Payback screenshot ready — click Log!');
+          } catch (_) {
+            showToast('Could not process that image.');
+          }
         });
 
         document.getElementById('btn-edit-sil-target')?.addEventListener('click', () => {
@@ -3657,14 +3782,30 @@
           const amount = Number(document.getElementById('sil-amount').value) || 0;
           const date = document.getElementById('sil-date').value || new Date().toISOString().slice(0, 10);
           const note = document.getElementById('sil-note').value.trim() || 'Payback';
+          const refNo = document.getElementById('sil-inline-ref')?.value.trim() || '';
           if (amount <= 0) return;
+
+          const receipt =
+            refNo || pendingSilInlineImageData
+              ? {
+                  channel: 'GCash InstaPay',
+                  refNo,
+                  paidDate: date,
+                  notes: note,
+                  imageData: pendingSilInlineImageData || '',
+                }
+              : undefined;
 
           state.sisterInLaw.payments.push({
             id: 'sil-' + Date.now().toString(36),
             amount,
             date,
             note,
+            receipt,
           });
+          pendingSilInlineImageData = '';
+          const statusEl = document.getElementById('sil-inline-img-status');
+          if (statusEl) statusEl.textContent = '';
           e.target.reset();
           e.target.classList.add('hidden');
           commitStateChange(`Logged ${formatPeso(amount)} Sister-in-Law payback`);
@@ -3672,6 +3813,11 @@
         });
 
         document.getElementById('sil-history-list')?.addEventListener('click', (e) => {
+          const proofBtn = e.target.closest('[data-open-sil-receipt]');
+          if (proofBtn) {
+            openSilReceiptModal(proofBtn.getAttribute('data-open-sil-receipt'));
+            return;
+          }
           const btn = e.target.closest('[data-delete-sil]');
           if (!btn) return;
           const id = btn.getAttribute('data-delete-sil');
@@ -3679,7 +3825,6 @@
           commitStateChange('Removed Sister-in-Law payback entry');
         });
 
-        // Expense Ledger Actions
         document.getElementById('btn-mark-all-paid')?.addEventListener('click', () => {
           const m = state.months.find((item) => item.id === state.activeMonth);
           if (!m) return;
@@ -3750,7 +3895,6 @@
           }
         });
 
-        // Add Expense Modal Form
         document.getElementById('exp-scheduled')?.addEventListener('change', (e) => {
           document.getElementById('exp-due-note')?.classList.toggle('hidden', !e.target.checked);
         });
@@ -3807,7 +3951,6 @@
           showToast(`Added ${name} (${formatPeso(amount)})!`);
         });
 
-        // Edit Due Date Modal
         document.getElementById('form-due-edit')?.addEventListener('submit', (e) => {
           e.preventDefault();
           const m = state.months.find((item) => item.id === state.activeMonth);
@@ -3834,7 +3977,7 @@
           commitStateChange(`Cleared due day for "${exp.name}"`);
         });
 
-        // GCash / InstaPay Receipt & Reference Vault Events
+        // Shared Receipt & Proof Vault Modal Events (Expenses + Sister-in-Law)
         document.getElementById('receipt-file-input')?.addEventListener('change', async (e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
@@ -3870,9 +4013,20 @@
         });
 
         document.getElementById('btn-clear-receipt')?.addEventListener('click', () => {
+          const targetType = document.getElementById('receipt-target-type')?.value || 'expense';
+          const id = document.getElementById('receipt-exp-id').value;
+          if (targetType === 'sil') {
+            const payment = (state.sisterInLaw?.payments || []).find((p) => p.id === id);
+            if (!payment) return;
+            payment.receipt = undefined;
+            pendingReceiptImageData = '';
+            closeModal('modal-receipt');
+            commitStateChange(`Cleared Sister-in-Law proof for "${payment.note}"`);
+            showToast('Cleared Sister-in-Law proof.');
+            return;
+          }
           const m = state.months.find((item) => item.id === state.activeMonth);
           if (!m) return;
-          const id = document.getElementById('receipt-exp-id').value;
           const exp = m.expenses.find((x) => x.id === id);
           if (!exp) return;
           exp.receipt = undefined;
@@ -3884,18 +4038,14 @@
 
         document.getElementById('form-receipt')?.addEventListener('submit', (e) => {
           e.preventDefault();
-          const m = state.months.find((item) => item.id === state.activeMonth);
-          if (!m) return;
+          const targetType = document.getElementById('receipt-target-type')?.value || 'expense';
           const id = document.getElementById('receipt-exp-id').value;
-          const exp = m.expenses.find((x) => x.id === id);
-          if (!exp) return;
-
           const channel = document.getElementById('receipt-channel').value || 'GCash InstaPay';
           const paidDate = document.getElementById('receipt-date').value || '';
           const refNo = document.getElementById('receipt-ref').value.trim();
           const notes = document.getElementById('receipt-notes').value.trim();
 
-          exp.receipt = {
+          const receiptObj = {
             channel,
             paidDate,
             refNo,
@@ -3903,12 +4053,27 @@
             imageData: pendingReceiptImageData || '',
           };
 
+          if (targetType === 'sil') {
+            const payment = (state.sisterInLaw?.payments || []).find((p) => p.id === id);
+            if (!payment) return;
+            payment.receipt = receiptObj;
+            closeModal('modal-receipt');
+            commitStateChange(`Saved Sister-in-Law proof${refNo ? ` (Ref #${refNo})` : ''}`);
+            showToast('Saved Sister-in-Law payback proof!');
+            return;
+          }
+
+          const m = state.months.find((item) => item.id === state.activeMonth);
+          if (!m) return;
+          const exp = m.expenses.find((x) => x.id === id);
+          if (!exp) return;
+
+          exp.receipt = receiptObj;
           closeModal('modal-receipt');
           commitStateChange(`Saved receipt${refNo ? ` (Ref #${refNo})` : ''} for "${exp.name}"`);
           showToast(`Saved receipt for ${exp.name}!`);
         });
 
-        // Recurring Fixed Bills Modal Events
         document.getElementById('recurring-list')?.addEventListener('change', (e) => {
           const toggle = e.target.closest('[data-rec-toggle]');
           if (toggle) {
@@ -3958,7 +4123,6 @@
           commitStateChange(`Added "${name}" to recurring template`);
         });
 
-        // Category Budget Caps Inline Edit
         document.getElementById('budget-caps-list')?.addEventListener('change', (e) => {
           const inp = e.target.closest('[data-cap-cat]');
           if (!inp) return;
@@ -3967,7 +4131,6 @@
           commitStateChange(`Updated ${cat} cap to ${formatPeso(state.budgetCaps[cat])}`);
         });
 
-        // Toast Undo
         document.getElementById('toast-undo')?.addEventListener('click', () => {
           if (!undoSnapshot) return;
           try {
@@ -3978,7 +4141,6 @@
           } catch (_) {}
         });
 
-        // Backup & Reset Actions
         document.getElementById('btn-download-html')?.addEventListener('click', downloadHtmlSnapshot);
         document.getElementById('btn-export-json')?.addEventListener('click', exportJsonBackup);
         document.getElementById('input-import-json')?.addEventListener('change', (e) => {
@@ -3994,9 +4156,6 @@
         });
       }
 
-      // ---------------------------------------------------------------------
-      // INITIALIZE APP
-      // ---------------------------------------------------------------------
       function init() {
         loadInitialState();
         populateCategorySelects();
