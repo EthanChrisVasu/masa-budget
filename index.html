@@ -344,6 +344,48 @@
     .thunder-unlock-active {
       animation: thunderUnlockBurst 0.38s ease-out forwards;
     }
+    /* Visual Monthly Due-Date Timeline Strip (GPU-Only, Zero Blur Repaints) */
+    @keyframes dueSoonPulse {
+      0%, 100% {
+        transform: scale(1) translateZ(0);
+        opacity: 0.92;
+      }
+      50% {
+        transform: scale(1.12) translateZ(0);
+        opacity: 1;
+      }
+    }
+    .timeline-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+    }
+    .timeline-node {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+      will-change: transform;
+    }
+    .timeline-node-paid {
+      background-color: #39FF14;
+      border-color: #39FF14;
+      color: #040504;
+      box-shadow: 0 0 12px rgba(57, 255, 20, 0.45);
+    }
+    .timeline-node-pending {
+      background-color: #FACC15;
+      border-color: #FACC15;
+      color: #040504;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.48);
+    }
+    .timeline-node-urgent {
+      will-change: transform, opacity;
+      animation: dueSoonPulse 1.8s ease-in-out infinite;
+    }
+    .timeline-node-selected {
+      transform: scale(1.14) translateZ(0);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 18px rgba(57, 255, 20, 0.55);
+    }
+    .timeline-node-pending.timeline-node-selected {
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 18px rgba(250, 204, 21, 0.65);
+    }
     /* Mobile Zero-Lag Safeguards */
     @media (max-width: 767px) {
       .stage-laser-left,
@@ -572,7 +614,7 @@
     </div>
 
     <!-- Top-Right Corner Color-Coded Live Presence Cloud Pill (Green=1, Red=2, Blue=3+) -->
-    <button id="top-right-cloud-pill" type="button" title="Local Only · Click to connect 100% Online sync" class="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/20 hover:border-slime/50 transition cursor-pointer">
+    <button id="top-right-cloud-pill" type="button" title="Vault Settings, Cloud Sync & PIN" class="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian/90 hover:bg-surface border border-slime/20 hover:border-slime/50 transition cursor-pointer">
       <span id="top-right-cloud-emoji" class="green-cloud-offline leading-none" aria-hidden="true">
         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
           <path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/>
@@ -658,10 +700,6 @@
         <button id="btn-header-lock" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-slime/35 hover:border-slime text-slime text-xs font-semibold transition">
           <span>🔒</span>
           <span>Lock Screen</span>
-        </button>
-        <button id="btn-open-vault" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-slime/25 hover:border-slime text-stark text-xs font-medium transition">
-          <span>⚡</span>
-          <span>Go Online &amp; PIN</span>
         </button>
       </div>
     </div>
@@ -920,6 +958,55 @@
       </div>
     </section>
 
+    <!-- 3.5 VISUAL MONTHLY DUE-DATE TIMELINE STRIP -->
+    <section id="due-timeline-section" class="masa-card rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slime/15 pb-3.5">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 id="timeline-title" class="font-tour text-base sm:text-lg uppercase tracking-wider text-stark flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-slime"></span>
+            <span>Dec 2026 Due-Date Timeline</span>
+          </h2>
+          <span id="timeline-bill-count" class="px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash tabular-nums">0 due bills</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-ash">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-slime slime-glow-sm"></span>
+            <span>Paid</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-acid"></span>
+            <span>Pending / Due Soon</span>
+          </span>
+          <button id="btn-clear-timeline-day" type="button" class="hidden px-2.5 py-1 rounded-full bg-acid/15 hover:bg-acid/25 border border-acid/45 text-[10px] font-bold text-acid transition">
+            Clear Day Filter &times;
+          </button>
+        </div>
+      </div>
+
+      <!-- Horizontal Calendar Timeline Track -->
+      <div class="timeline-scroll overflow-x-auto pb-2 -mx-1 px-1">
+        <div id="timeline-track" class="relative min-w-[740px] pt-5 pb-2"></div>
+      </div>
+
+      <!-- Helper Note when no due days are tagged in active month -->
+      <div id="timeline-empty-note" class="hidden text-center text-xs text-ash py-1"></div>
+
+      <!-- Inline Day Inspector Panel (Opens when a due-day marker is clicked) -->
+      <div id="timeline-inspector" class="hidden rounded-xl bg-void border border-slime/30 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slime/15 pb-2.5">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="inspector-day-badge" class="px-2.5 py-0.5 rounded-full bg-slime/15 border border-slime/40 text-[11px] font-tour uppercase tracking-wider text-slime">Due on 15th</span>
+            <span id="inspector-day-total" class="text-xs font-bold tabular-nums text-stark">Total: ₱0</span>
+          </div>
+          <button id="btn-close-inspector" type="button" class="text-[11px] font-semibold text-ash hover:text-stark transition">
+            Show All Days &times;
+          </button>
+        </div>
+        <div id="inspector-bills-list" class="divide-y divide-slime/10"></div>
+      </div>
+    </section>
+
     <!-- 4. EXPENSE LEDGER -->
     <section class="masa-card rounded-xl overflow-hidden">
       <div class="p-5 border-b border-slime/15 space-y-4">
@@ -945,6 +1032,17 @@
         <div id="due-alerts-bar" class="hidden rounded-lg bg-void border border-acid/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 flex-wrap" id="due-alerts-content"></div>
           <button id="btn-filter-due-soon" type="button" class="text-[11px] font-semibold text-acid hover:underline shrink-0">Show Due / Overdue Only</button>
+        </div>
+
+        <!-- Active Timeline Day Filter Chip -->
+        <div id="ledger-day-filter-bar" class="hidden rounded-lg bg-slime/10 border border-slime/35 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-slime"></span>
+            <span id="ledger-day-filter-text" class="text-stark font-medium">Filtered by due day</span>
+          </div>
+          <button id="btn-ledger-clear-day" type="button" class="px-2.5 py-0.5 rounded-full bg-obsidian hover:bg-surface border border-slime/40 text-[11px] font-semibold text-slime transition">
+            Show All Days
+          </button>
         </div>
 
         <!-- Category Filter + Search -->
@@ -1039,7 +1137,11 @@
   <footer id="app-footer" class="hidden border-t border-slime/15 py-4 mt-8 bg-obsidian/70">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ash">
       <span class="font-tour tracking-widest uppercase text-stark/80">MASA // PH STUDENT BUDGET VAULT</span>
-      <span>PIN Protected &bull; 100% Online Cloud Sync via <strong class="text-slime">Go Online &amp; PIN</strong>.</span>
+      <div class="flex items-center gap-2">
+        <span>PIN Protected &bull; 100% Online Cloud Sync</span>
+        <span class="text-slime/35">&bull;</span>
+        <button id="btn-footer-vault" type="button" class="text-slime hover:text-slimeMid underline decoration-slime/40 underline-offset-2 font-medium transition">Vault Settings &amp; PIN</button>
+      </div>
     </div>
   </footer>
 
@@ -1702,6 +1804,7 @@
       let undoTimer = null;
       let pendingReceiptImageData = '';
       let pendingSilInlineImageData = '';
+      let selectedDueDay = null;
 
       let chartCashflow = null;
       let chartDoughnut = null;
@@ -1947,7 +2050,7 @@
             if (count >= 3) {
               cornerPill.classList.add('presence-pill-blue');
               cornerPill.style.borderColor = '#00C8FF';
-              cornerPill.title = `${count} devices online · Click to copy synced device link`;
+              cornerPill.title = `${count} devices online · Click for Vault Settings, Cloud Sync & PIN`;
               cornerEmoji.className = 'blue-cloud-active leading-none';
               cornerEmoji.style.color = '#00C8FF';
               cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em]';
@@ -1956,7 +2059,7 @@
             } else if (count === 2) {
               cornerPill.classList.add('presence-pill-red');
               cornerPill.style.borderColor = '#FF3B30';
-              cornerPill.title = `2 devices online · Click to copy synced device link`;
+              cornerPill.title = `2 devices online · Click for Vault Settings, Cloud Sync & PIN`;
               cornerEmoji.className = 'red-cloud-active leading-none';
               cornerEmoji.style.color = '#FF3B30';
               cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em]';
@@ -1965,7 +2068,7 @@
             } else {
               cornerPill.classList.add('presence-pill-green');
               cornerPill.style.borderColor = 'rgba(57, 255, 20, 0.55)';
-              cornerPill.title = `${label || '100% Online'} · Click to copy synced device link`;
+              cornerPill.title = `${label || '100% Online'} · Click for Vault Settings, Cloud Sync & PIN`;
               cornerEmoji.className = 'green-cloud-active leading-none';
               cornerEmoji.style.color = '#39FF14';
               cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em]';
@@ -1982,7 +2085,7 @@
           if (cornerPill && cornerEmoji && cornerLabel) {
             cornerPill.classList.remove('presence-pill-green', 'presence-pill-red', 'presence-pill-blue');
             cornerPill.style.borderColor = '';
-            cornerPill.title = 'Local Only · Click to connect 100% Online sync';
+            cornerPill.title = 'Local Only · Click for Vault Settings, Cloud Sync & PIN';
             cornerEmoji.className = 'green-cloud-offline leading-none';
             cornerEmoji.style.color = '';
             cornerLabel.className = 'font-tour text-[11px] uppercase tracking-[0.16em] text-ash';
@@ -2427,6 +2530,18 @@
         }
       }
 
+      function getShortBillLabel(name) {
+        const n = String(name || '').trim();
+        if (/gfiber/i.test(n)) return 'GFiber';
+        if (/meralco/i.test(n)) return 'Meralco';
+        if (/water/i.test(n)) return 'Water';
+        if (/rent/i.test(n)) return 'Rent';
+        if (/food|grocer/i.test(n)) return 'Food';
+        if (/wifi/i.test(n)) return 'WiFi';
+        const firstWord = n.split(/[\s/(]+/)[0] || 'Bill';
+        return firstWord.length > 9 ? firstWord.slice(0, 8) + '…' : firstWord;
+      }
+
       function copyTextToClipboard(text, successMsg) {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -2591,6 +2706,7 @@
 
         if (state.months.some((m) => m.id === nextId)) {
           state.activeMonth = nextId;
+          selectedDueDay = null;
           commitStateChange(`Switched to ${nextLabel}`);
           showToast(`${nextLabel} already exists — switched to it.`);
           return;
@@ -2624,6 +2740,7 @@
           expenses: clonedExpenses,
         });
         state.activeMonth = nextId;
+        selectedDueDay = null;
 
         commitStateChange(`Cloned ${nextLabel} (${clonedExpenses.length} recurring bills)`);
         showToast(`Created ${nextLabel} with ${clonedExpenses.length} recurring bills!`, true);
@@ -2699,7 +2816,7 @@
       }
 
       // ---------------------------------------------------------------------
-      // RENDERING: TABS, KPIS, PARTIAL PAYMENTS, SISTER-IN-LAW, LEDGER, CHARTS
+      // RENDERING: TABS, KPIS, PARTIAL PAYMENTS, SISTER-IN-LAW, TIMELINE, LEDGER, CHARTS
       // ---------------------------------------------------------------------
       function renderMonthTabs(metricsMap) {
         const container = document.getElementById('month-tabs');
@@ -2921,11 +3038,208 @@
         }
       }
 
+      // ---------------------------------------------------------------------
+      // VISUAL MONTHLY DUE-DATE TIMELINE STRIP & DAY INSPECTOR
+      // ---------------------------------------------------------------------
+      function getShortTimelineLabel(exps) {
+        if (!exps.length) return '';
+        if (exps.length > 1) return `${exps.length} bills`;
+        const name = String(exps[0].name || '');
+        if (/rent/i.test(name)) return 'Rent';
+        if (/meralco/i.test(name)) return 'Meralco';
+        if (/gfiber|wifi/i.test(name)) return 'GFiber';
+        if (/food|grocer/i.test(name)) return 'Food';
+        if (/water/i.test(name)) return 'Water';
+        const firstWord = name.split(/[\s(/]+/)[0] || 'Bill';
+        return firstWord.length > 8 ? firstWord.slice(0, 8) : firstWord;
+      }
+
+      function renderDueTimeline() {
+        const m = state.months.find((item) => item.id === state.activeMonth);
+        const titleEl = document.getElementById('timeline-title');
+        const countEl = document.getElementById('timeline-bill-count');
+        const trackEl = document.getElementById('timeline-track');
+        const emptyNoteEl = document.getElementById('timeline-empty-note');
+        const clearBtn = document.getElementById('btn-clear-timeline-day');
+        const inspectorEl = document.getElementById('timeline-inspector');
+        const inspectorBadge = document.getElementById('inspector-day-badge');
+        const inspectorTotal = document.getElementById('inspector-day-total');
+        const inspectorList = document.getElementById('inspector-bills-list');
+        if (!m || !trackEl) return;
+
+        const [yrStr, moStr] = String(m.id).split('-');
+        const year = Number(yrStr) || 2026;
+        const monthIndex = (Number(moStr) || 12) - 1;
+        const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+        const today = new Date();
+        const isCurrentCalMonth = today.getFullYear() === year && today.getMonth() === monthIndex;
+        const todayDay = today.getDate();
+
+        const byDay = new Map();
+        let totalDueBills = 0;
+        (m.expenses || []).forEach((e) => {
+          if (!e.dueDay) return;
+          const clamped = Math.min(Math.max(1, Number(e.dueDay)), daysInMonth);
+          if (!byDay.has(clamped)) byDay.set(clamped, []);
+          byDay.get(clamped).push(e);
+          totalDueBills += 1;
+        });
+
+        if (selectedDueDay !== null && !byDay.has(selectedDueDay)) {
+          selectedDueDay = null;
+        }
+
+        if (titleEl) {
+          titleEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-slime"></span><span>${escapeHtml(m.label)} Due-Date Timeline</span>`;
+        }
+        if (countEl) {
+          countEl.textContent = `${totalDueBills} due bill${totalDueBills === 1 ? '' : 's'}`;
+        }
+        if (clearBtn) {
+          clearBtn.classList.toggle('hidden', selectedDueDay === null);
+        }
+
+        // Build horizontal calendar grid (1..daysInMonth) along a slim track
+        let cellsHtml = '';
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dayBills = byDay.get(day) || [];
+          const isToday = isCurrentCalMonth && day === todayDay;
+          const isSelected = selectedDueDay === day;
+
+          const todayTag = isToday
+            ? '<span class="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded bg-stark text-void text-[8px] font-bold tracking-wider uppercase whitespace-nowrap">TODAY</span>'
+            : '';
+
+          if (dayBills.length > 0) {
+            const allPaid = dayBills.every((b) => b.status === 'paid');
+            const hasUrgent =
+              !allPaid &&
+              dayBills.some((b) => {
+                if (b.status === 'paid') return false;
+                const cd = getDueCountdown(m.id, b);
+                return cd && (cd.tone === 'overdue' || cd.tone === 'today' || cd.tone === 'soon');
+              });
+            const nodeTone = allPaid ? 'timeline-node-paid' : 'timeline-node-pending';
+            const urgentClass = hasUrgent && !isSelected ? 'timeline-node-urgent' : '';
+            const selectedClass = isSelected ? 'timeline-node-selected' : '';
+            const shortLbl = getShortTimelineLabel(dayBills);
+            const pillTone = allPaid
+              ? 'bg-slime/15 border-slime/40 text-slime'
+              : 'bg-acid/15 border-acid/45 text-acid';
+            const countBadge =
+              dayBills.length > 1
+                ? `<span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-void border ${allPaid ? 'border-slime text-slime' : 'border-acid text-acid'} text-[9px] font-bold flex items-center justify-center">${dayBills.length}</span>`
+                : '';
+
+            cellsHtml += `
+              <div class="relative flex flex-col items-center flex-1 min-w-[22px]">
+                ${todayTag}
+                <button type="button" data-timeline-day="${day}"
+                  title="${escapeHtml(getOrdinalSuffix(day))}: ${escapeHtml(dayBills.map((b) => b.name).join(', '))}"
+                  class="timeline-node ${nodeTone} ${urgentClass} ${selectedClass} relative z-10 w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-bold tabular-nums cursor-pointer hover:scale-110">
+                  <span>${day}</span>
+                  ${countBadge}
+                </button>
+                <button type="button" data-timeline-day="${day}"
+                  class="mt-2 px-1.5 py-0.5 rounded border text-[9px] font-semibold whitespace-nowrap ${pillTone} hover:brightness-110 transition">
+                  ${escapeHtml(getOrdinalSuffix(day))} · ${escapeHtml(shortLbl)}
+                </button>
+              </div>
+            `;
+          } else {
+            cellsHtml += `
+              <div class="relative flex flex-col items-center flex-1 min-w-[18px]">
+                ${todayTag}
+                <div class="relative z-10 w-2 h-2 mt-2 rounded-full ${isToday ? 'bg-stark' : 'bg-slime/25'}"></div>
+                <span class="mt-2.5 text-[9px] tabular-nums ${isToday ? 'text-stark font-bold' : 'text-ash/55'}">${day}</span>
+              </div>
+            `;
+          }
+        }
+
+        trackEl.innerHTML = `
+          <div class="relative flex items-start justify-between">
+            <div class="pointer-events-none absolute top-3 left-2 right-2 h-[2px] bg-slime/20 rounded-full"></div>
+            ${cellsHtml}
+          </div>
+        `;
+
+        if (emptyNoteEl) {
+          if (totalDueBills === 0) {
+            emptyNoteEl.textContent = `No due days tagged in ${m.label} — click '+ Due Day' on any bill below to pin it to this timeline.`;
+            emptyNoteEl.classList.remove('hidden');
+          } else {
+            emptyNoteEl.classList.add('hidden');
+          }
+        }
+
+        // Render Inline Day Inspector Panel when a day is selected
+        if (inspectorEl && inspectorBadge && inspectorTotal && inspectorList) {
+          if (selectedDueDay === null || !byDay.has(selectedDueDay)) {
+            inspectorEl.classList.add('hidden');
+          } else {
+            const bills = byDay.get(selectedDueDay);
+            const daySum = bills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+            const allPaid = bills.every((b) => b.status === 'paid');
+            inspectorBadge.textContent = `Due on ${m.label.split(' ')[0]} ${getOrdinalSuffix(selectedDueDay)}`;
+            inspectorBadge.className = allPaid
+              ? 'px-2.5 py-0.5 rounded-full bg-slime/15 border border-slime/40 text-[11px] font-tour uppercase tracking-wider text-slime'
+              : 'px-2.5 py-0.5 rounded-full bg-acid/15 border border-acid/45 text-[11px] font-tour uppercase tracking-wider text-acid';
+            inspectorTotal.textContent = `Total: ${formatPeso(daySum)} (${bills.length} bill${bills.length === 1 ? '' : 's'})`;
+
+            inspectorList.innerHTML = bills
+              .map((b) => {
+                const isPaid = b.status === 'paid';
+                const cd = getDueCountdown(m.id, b);
+                const hasReceipt = Boolean(b.receipt && (b.receipt.refNo || b.receipt.imageData || b.receipt.paidDate));
+                const receiptBtn = isPaid
+                  ? `<button type="button" data-open-receipt="${escapeHtml(b.id)}" class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${hasReceipt ? 'bg-slime/15 text-slime border border-slime/45' : 'bg-obsidian text-ash border border-dashed border-slime/25 hover:text-slime'} transition">🧾 ${hasReceipt ? 'Receipt' : '+ Receipt'}</button>`
+                  : '';
+                return `
+                  <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                      <div class="font-medium text-stark">${escapeHtml(b.name)}</div>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-ash">
+                        <span class="px-1.5 py-0.2 rounded bg-obsidian border border-slime/15">${escapeHtml(b.category)}</span>
+                        ${cd ? `<span class="${cd.tone === 'paid' ? 'text-slime' : 'text-acid font-semibold'}">${escapeHtml(cd.text)}</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      <span class="font-bold tabular-nums ${isPaid ? 'text-stark' : 'text-acid'}">${formatPeso(b.amount)}</span>
+                      <button type="button" data-toggle-status="${escapeHtml(b.id)}"
+                        class="px-2.5 py-0.5 rounded-full text-[10px] font-bold transition ${isPaid ? 'bg-slime/15 text-slime border border-slime/40' : 'bg-acid/15 text-acid border border-acid/40'}">
+                        ${isPaid ? 'Paid ✓' : 'Pending ⏳'}
+                      </button>
+                      <button type="button" data-edit-due="${escapeHtml(b.id)}" class="px-2 py-0.5 rounded bg-obsidian hover:bg-surface border border-slime/20 text-[10px] text-ash hover:text-stark transition">Edit Day</button>
+                      ${receiptBtn}
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+
+            inspectorEl.classList.remove('hidden');
+          }
+        }
+      }
+
       function renderExpenseLedger() {
         const m = state.months.find((item) => item.id === state.activeMonth);
         if (!m) return;
 
         document.getElementById('ledger-title').textContent = `${m.label} Expense Ledger`;
+
+        const dayFilterBar = document.getElementById('ledger-day-filter-bar');
+        const dayFilterText = document.getElementById('ledger-day-filter-text');
+        if (dayFilterBar && dayFilterText) {
+          if (selectedDueDay !== null) {
+            dayFilterText.textContent = `Showing bills due on ${m.label.split(' ')[0]} ${getOrdinalSuffix(selectedDueDay)}`;
+            dayFilterBar.classList.remove('hidden');
+          } else {
+            dayFilterBar.classList.add('hidden');
+          }
+        }
 
         const alertsBar = document.getElementById('due-alerts-bar');
         const alertsContent = document.getElementById('due-alerts-content');
@@ -2952,7 +3266,15 @@
         const statusFilter = document.getElementById('filter-status').value;
         const query = document.getElementById('search-input').value.trim().toLowerCase();
 
+        const [yrStr, moStr] = String(m.id).split('-');
+        const daysInMonth = new Date(Number(yrStr) || 2026, Number(moStr) || 12, 0).getDate();
+
         const filtered = m.expenses.filter((e) => {
+          if (selectedDueDay !== null) {
+            if (!e.dueDay) return false;
+            const clamped = Math.min(Math.max(1, Number(e.dueDay)), daysInMonth);
+            if (clamped !== selectedDueDay) return false;
+          }
           if (catFilter !== 'all' && e.category !== catFilter) return false;
           if (statusFilter === 'paid' && e.status !== 'paid') return false;
           if (statusFilter === 'pending' && e.status !== 'pending') return false;
@@ -3304,6 +3626,7 @@
         renderMonthTabs(metricsMap);
         renderKPIsAndPartialPayments(metricsMap);
         renderSisterInLaw(metricsMap);
+        renderDueTimeline();
         renderExpenseLedger();
         renderCharts(metricsMap);
         renderBudgetCaps();
@@ -3368,6 +3691,7 @@
               return;
             }
             state = migrated;
+            selectedDueDay = null;
             commitStateChange('Restored budget data from JSON backup');
             showToast('Backup restored successfully!');
           } catch (err) {
@@ -3388,6 +3712,18 @@
       function closeModal(id) {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
+      }
+
+      function openDueEditModal(expId) {
+        const m = state.months.find((item) => item.id === state.activeMonth);
+        if (!m) return;
+        const exp = m.expenses.find((x) => x.id === expId);
+        if (!exp) return;
+        document.getElementById('due-edit-id').value = exp.id;
+        document.getElementById('modal-due-title').textContent = `Due Date: ${exp.name}`;
+        document.getElementById('due-edit-day').value = exp.dueDay || '';
+        document.getElementById('due-edit-label').value = exp.dueLabel || '';
+        openModal('modal-due-edit');
       }
 
       // ---------------------------------------------------------------------
@@ -3593,14 +3929,8 @@
           if (roomInput) roomInput.value = activeVaultRoom;
           openModal('modal-vault');
         }
-        document.getElementById('btn-open-vault')?.addEventListener('click', openOnlineSetupModal);
-        document.getElementById('top-right-cloud-pill')?.addEventListener('click', () => {
-          if (activeCloudConfig) {
-            copyMultiUserInviteLink();
-          } else {
-            openOnlineSetupModal();
-          }
-        });
+        document.getElementById('top-right-cloud-pill')?.addEventListener('click', openOnlineSetupModal);
+        document.getElementById('btn-footer-vault')?.addEventListener('click', openOnlineSetupModal);
         document.addEventListener('visibilitychange', () => {
           if (!activeCloudConfig) return;
           if (document.hidden) {
@@ -3663,8 +3993,54 @@
           const btn = e.target.closest('[data-select-month]');
           if (!btn) return;
           state.activeMonth = btn.getAttribute('data-select-month');
+          selectedDueDay = null;
           saveLocalState();
           renderAll();
+        });
+
+        // Visual Monthly Due-Date Timeline & Inspector Events
+        function clearSelectedTimelineDay() {
+          selectedDueDay = null;
+          renderDueTimeline();
+          renderExpenseLedger();
+        }
+        document.getElementById('timeline-track')?.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-timeline-day]');
+          if (!btn) return;
+          const day = Number(btn.getAttribute('data-timeline-day'));
+          if (!day) return;
+          selectedDueDay = selectedDueDay === day ? null : day;
+          renderDueTimeline();
+          renderExpenseLedger();
+        });
+        document.getElementById('btn-clear-timeline-day')?.addEventListener('click', clearSelectedTimelineDay);
+        document.getElementById('btn-close-inspector')?.addEventListener('click', clearSelectedTimelineDay);
+        document.getElementById('btn-ledger-clear-day')?.addEventListener('click', clearSelectedTimelineDay);
+
+        document.getElementById('inspector-bills-list')?.addEventListener('click', (e) => {
+          const m = state.months.find((item) => item.id === state.activeMonth);
+          if (!m) return;
+
+          const toggleBtn = e.target.closest('[data-toggle-status]');
+          if (toggleBtn) {
+            const id = toggleBtn.getAttribute('data-toggle-status');
+            const exp = m.expenses.find((x) => x.id === id);
+            if (!exp) return;
+            exp.status = exp.status === 'paid' ? 'pending' : 'paid';
+            commitStateChange(`Marked "${exp.name}" ${exp.status.toUpperCase()} (${m.label})`);
+            return;
+          }
+
+          const receiptBtn = e.target.closest('[data-open-receipt]');
+          if (receiptBtn) {
+            openReceiptModal(receiptBtn.getAttribute('data-open-receipt'));
+            return;
+          }
+
+          const dueBtn = e.target.closest('[data-edit-due]');
+          if (dueBtn) {
+            openDueEditModal(dueBtn.getAttribute('data-edit-due'));
+          }
         });
 
         document.getElementById('toggle-carryover')?.addEventListener('change', (e) => {
@@ -3875,14 +4251,7 @@
 
           const dueBtn = e.target.closest('[data-edit-due]');
           if (dueBtn) {
-            const id = dueBtn.getAttribute('data-edit-due');
-            const exp = m.expenses.find((x) => x.id === id);
-            if (!exp) return;
-            document.getElementById('due-edit-id').value = exp.id;
-            document.getElementById('modal-due-title').textContent = `Due Date: ${exp.name}`;
-            document.getElementById('due-edit-day').value = exp.dueDay || '';
-            document.getElementById('due-edit-label').value = exp.dueLabel || '';
-            openModal('modal-due-edit');
+            openDueEditModal(dueBtn.getAttribute('data-edit-due'));
             return;
           }
 
@@ -4151,6 +4520,7 @@
           const currentPin = state.pinHash || DEFAULT_PIN_HASH;
           state = buildDefaultSeedState();
           state.pinHash = currentPin;
+          selectedDueDay = null;
           commitStateChange('Reset sheet to default Oct–Dec 2026 data');
           showToast('Reset to default Oct–Dec 2026 data (PIN preserved)!');
         });
