@@ -732,14 +732,325 @@
     }
   }
 
+
+  // -------------------------------------------------------------------------
+  // 4. ANDROID PWA INSTALL, SERVICE WORKER, SHARE-FROM-GCASH & STEALTH MODE
+  // -------------------------------------------------------------------------
+  const STEALTH_KEY = 'masa_stealth_privacy_v1';
+  const SHARE_CACHE_NAME = 'masa-shared-receipt-v1';
+  let deferredInstallPrompt = null;
+  let pendingSharedFile = null;
+
+  function ensurePwaHeadTags() {
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = './manifest.json';
+      document.head.appendChild(link);
+    }
+    if (!document.querySelector('meta[name="theme-color"]')) {
+      const meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.content = '#040504';
+      document.head.appendChild(meta);
+    }
+    if (!document.querySelector('link[rel="icon"]')) {
+      const icon = document.createElement('link');
+      icon.rel = 'icon';
+      icon.type = 'image/png';
+      icon.href = './icon-192.png';
+      document.head.appendChild(icon);
+    }
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+      const apple = document.createElement('link');
+      apple.rel = 'apple-touch-icon';
+      apple.href = './icon-192.png';
+      document.head.appendChild(apple);
+    }
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      return;
+    }
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+      console.warn('MASA SW registration skipped:', err);
+    });
+  }
+
+  function isRunningStandalone() {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function setupInstallButton() {
+    if (isRunningStandalone()) return;
+
+    const createOrShowInstallBtn = () => {
+      let btn = document.getElementById('btn-masa-install-app');
+      if (!btn) {
+        const lockBtn = document.getElementById('btn-header-lock');
+        if (!lockBtn || !lockBtn.parentElement) return;
+        btn = document.createElement('button');
+        btn.id = 'btn-masa-install-app';
+        btn.type = 'button';
+        btn.className =
+          'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/55 text-slime text-xs font-semibold transition slime-glow-sm';
+        btn.innerHTML = '<span>📲</span><span>Install App</span>';
+        lockBtn.insertAdjacentElement('afterend', btn);
+
+        btn.addEventListener('click', async () => {
+          if (!deferredInstallPrompt) return;
+          deferredInstallPrompt.prompt();
+          try {
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice?.outcome === 'accepted') {
+              btn.classList.add('hidden');
+              window.__masaVaultApi?.toast('Installing MASA Vault to your home screen!');
+            }
+          } catch (_) {}
+          deferredInstallPrompt = null;
+        });
+      }
+      btn.classList.remove('hidden');
+    };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      createOrShowInstallBtn();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      document.getElementById('btn-masa-install-app')?.classList.add('hidden');
+      window.__masaVaultApi?.toast('MASA Vault installed on your device!');
+    });
+  }
+
+  // Inject a shared File directly into an <input type="file"> so existing compression + OCR hooks run cleanly
+  function dispatchFileToInput(inputEl, file) {
+    if (!inputEl || !file) return false;
+    try {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      inputEl.files = dt.files;
+      inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (err) {
+      console.warn('Could not attach shared file to input:', err);
+      return false;
+    }
+  }
+
+  function renderSharedReceiptDrawer(file) {
+    if (!file) return;
+    document.getElementById('masa-shared-drawer')?.remove();
+
+    const st = window.__masaVaultApi?.getState();
+    const activeM = st?.months?.find((m) => m.id === st.activeMonth);
+    const expenses = activeM?.expenses || [];
+
+    const optionsHtml = expenses
+      .map((e) => {
+        const safeName = String(e.name || 'Expense')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const tag = e.status === 'paid' ? 'Paid' : 'Pending';
+        return `<option value="${e.id}">${safeName} (${tag})</option>`;
+      })
+      .join('');
+
+    const drawer = document.createElement('div');
+    drawer.id = 'masa-shared-drawer';
+    drawer.className =
+      'fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:w-[390px] z-[80] rounded-xl bg-obsidian border border-slime/55 p-4 shadow-2xl slime-glow space-y-3';
+    drawer.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-[10px] font-tour uppercase tracking-widest text-slime">📲 Shared From Android</div>
+          <div class="text-xs font-semibold text-stark mt-0.5">GCash / Receipt Screenshot Ready</div>
+        </div>
+        <button id="btn-close-shared-drawer" type="button" class="text-ash hover:text-stark text-lg leading-none">&times;</button>
+      </div>
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <select id="masa-shared-exp-select" class="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark focus:outline-none focus:border-slime">
+            ${optionsHtml || '<option value="">No expenses in active month</option>'}
+          </select>
+          <button id="btn-shared-to-expense" type="button" class="px-3 py-2 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold whitespace-nowrap transition">
+            Attach Bill
+          </button>
+        </div>
+        <button id="btn-shared-to-sil" type="button" class="w-full py-2 rounded-lg bg-void hover:bg-surface border border-slime/35 text-xs font-semibold text-slime transition">
+          + Log as Sister-in-Law Payback (Auto-OCR)
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(drawer);
+
+    const closeDrawer = () => {
+      drawer.remove();
+      pendingSharedFile = null;
+    };
+
+    document.getElementById('btn-close-shared-drawer')?.addEventListener('click', closeDrawer);
+
+    document.getElementById('btn-shared-to-expense')?.addEventListener('click', () => {
+      const selId = document.getElementById('masa-shared-exp-select')?.value;
+      if (!selId) return;
+      const fileToUse = file;
+      closeDrawer();
+
+      // If expense is currently pending, flip it to Paid so its Receipt button exists, then open Receipt Vault
+      let receiptBtn = document.querySelector(`#expense-tbody [data-open-receipt="${CSS.escape(selId)}"]`);
+      if (!receiptBtn) {
+        const toggleBtn = document.querySelector(`#expense-tbody [data-toggle-status="${CSS.escape(selId)}"]`);
+        if (toggleBtn) toggleBtn.click();
+      }
+      setTimeout(() => {
+        receiptBtn = document.querySelector(`#expense-tbody [data-open-receipt="${CSS.escape(selId)}"]`);
+        if (receiptBtn) {
+          receiptBtn.click();
+          setTimeout(() => {
+            const fileInput = document.getElementById('receipt-file-input');
+            dispatchFileToInput(fileInput, fileToUse);
+          }, 90);
+        }
+      }, 90);
+    });
+
+    document.getElementById('btn-shared-to-sil')?.addEventListener('click', () => {
+      const fileToUse = file;
+      closeDrawer();
+      const silForm = document.getElementById('form-sil-payback');
+      if (silForm?.classList.contains('hidden')) {
+        document.getElementById('btn-toggle-sil-form')?.click();
+      }
+      silForm?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        const silFileInput = document.getElementById('sil-inline-file');
+        dispatchFileToInput(silFileInput, fileToUse);
+      }, 120);
+    });
+  }
+
+  async function checkIncomingSharedReceipt() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shared_receipt') !== '1' || !('caches' in window)) return;
+
+    // Clean ?shared_receipt=1 from URL while preserving any #sync=... hash
+    try {
+      const cleanUrl = window.location.pathname + (window.location.hash || '');
+      history.replaceState(null, '', cleanUrl);
+    } catch (_) {}
+
+    try {
+      const cache = await caches.open(SHARE_CACHE_NAME);
+      const res = await cache.match('./__shared_receipt__');
+      if (!res) return;
+      const blob = await res.blob();
+      const rawName = decodeURIComponent(res.headers.get('X-Shared-Filename') || 'shared-receipt.jpg');
+      await cache.delete('./__shared_receipt__');
+
+      pendingSharedFile = new File([blob], rawName, { type: blob.type || 'image/jpeg' });
+
+      const appMain = document.getElementById('app-main');
+      if (appMain && !appMain.classList.contains('hidden')) {
+        renderSharedReceiptDrawer(pendingSharedFile);
+      } else if (appMain) {
+        // Wait until user unlocks the 4-digit PIN screen
+        const obs = new MutationObserver(() => {
+          if (!appMain.classList.contains('hidden') && pendingSharedFile) {
+            obs.disconnect();
+            setTimeout(() => renderSharedReceiptDrawer(pendingSharedFile), 200);
+          }
+        });
+        obs.observe(appMain, { attributes: true, attributeFilter: ['class'] });
+      }
+    } catch (err) {
+      console.warn('Could not read shared receipt:', err);
+    }
+  }
+
+  function setupStealthPrivacyMode() {
+    // Pure CSS zero-blur stealth masking (60fps mobile safe)
+    const styleEl = document.getElementById('masa-updates-styles');
+    if (styleEl && !styleEl.textContent.includes('masa-stealth-on')) {
+      styleEl.textContent += `
+        body.masa-stealth-on #kpi-funds,
+        body.masa-stealth-on #kpi-budget,
+        body.masa-stealth-on #kpi-unpaid,
+        body.masa-stealth-on #kpi-balance,
+        body.masa-stealth-on #pp-carryover-in,
+        body.masa-stealth-on #pp-transfers-logged,
+        body.masa-stealth-on #pp-unpaid-summary,
+        body.masa-stealth-on #pp-carryover-out,
+        body.masa-stealth-on #sil-total-given,
+        body.masa-stealth-on #sil-target-display,
+        body.masa-stealth-on #sil-remaining-label,
+        body.masa-stealth-on #inspector-day-total,
+        body.masa-stealth-on #expense-tbody td.tabular-nums,
+        body.masa-stealth-on #transfers-list .tabular-nums,
+        body.masa-stealth-on #sil-history-list .tabular-nums {
+          color: transparent !important;
+          text-shadow: 0 0 10px rgba(57, 255, 20, 0.55) !important;
+          user-select: none;
+        }
+      `;
+    }
+
+    const clockEl = document.getElementById('live-clock');
+    const clockPill = clockEl?.parentElement;
+    if (!clockPill || document.getElementById('btn-masa-stealth')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'btn-masa-stealth';
+    btn.type = 'button';
+    btn.title = 'Toggle Stealth Privacy Mask (Hide Amounts)';
+    btn.className =
+      'ml-1 pl-2 border-l border-slime/25 text-ash hover:text-slime text-xs leading-none transition cursor-pointer';
+    btn.textContent = '👁';
+    clockPill.appendChild(btn);
+
+    const applyStealth = (enabled) => {
+      document.body.classList.toggle('masa-stealth-on', enabled);
+      btn.textContent = enabled ? '🙈' : '👁';
+      btn.classList.toggle('text-slime', enabled);
+      btn.classList.toggle('text-ash', !enabled);
+      try {
+        localStorage.setItem(STEALTH_KEY, enabled ? '1' : '0');
+      } catch (_) {}
+    };
+
+    try {
+      applyStealth(localStorage.getItem(STEALTH_KEY) === '1');
+    } catch (_) {}
+
+    btn.addEventListener('click', () => {
+      const next = !document.body.classList.contains('masa-stealth-on');
+      applyStealth(next);
+    });
+  }
+
   // -------------------------------------------------------------------------
   // BOOTSTRAP
   // -------------------------------------------------------------------------
   function initUpdates() {
     injectStyles();
+    ensurePwaHeadTags();
+    registerServiceWorker();
     ensureTopBarClean();
+    setupInstallButton();
+    setupStealthPrivacyMode();
     setupReceiptOcrUI();
     setupReceiptCaptureHooks();
+    checkIncomingSharedReceipt();
   }
 
   if (document.readyState === 'loading') {
