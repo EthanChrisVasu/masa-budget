@@ -1,0 +1,2889 @@
+/**
+ * MASA // PH Student Budget Vault — Drop-In Feature Module (masa-updates.js)
+ * Loaded by index.html via:
+ *   <script type="module" src="masa-updates.js"></script>
+ *
+ * Mobile App, Responsive Card & Auto-Sync Suite (v5):
+ *   1. Pre-Compression Receipt Auto-OCR (lazy-loaded Tesseract.js v5):
+ *      - New uploads in Receipt Vault & Sister-in-Law "+ Log Payback": scans the
+ *        ORIGINAL full-resolution screenshot BEFORE compression and auto-fills
+ *        Payment Channel, Payment Date, Day/Time badge, Reference #, and Amount.
+ *      - Existing uploaded proofs: auto-scans on modal open when Ref # is empty,
+ *        persists & syncs live to Firebase via window.__masaVaultApi without closing
+ *        the modal, plus adds an "⚡ Auto-Scan Proofs" button on the Sister-in-Law card
+ *        and an "⚡ Re-Scan" + "Show Raw OCR Text" drawer inside the Receipt Vault.
+ *   2. Safe Top Bar / Timeline Compatibility:
+ *      - Automatically detects if index.html already has #due-timeline-section and
+ *        #btn-footer-vault so it never duplicates UI elements or overrides handlers.
+ *
+ * 60fps mobile-optimized: zero filter:blur repaints, lazy OCR load on demand only.
+ */
+
+(() => {
+  if (window.__MASA_UPDATES_LOADED__) return;
+  window.__MASA_UPDATES_LOADED__ = true;
+
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+  let pendingReceiptTime = '';
+  let ocrScriptPromise = null;
+  let ocrWorkerPromise = null;
+  let activeScanToken = 0;
+  let bulkScanRunning = false;
+
+  // -------------------------------------------------------------------------
+  // UTILITIES
+  // -------------------------------------------------------------------------
+  function formatDayBadge(dateStr, timeStr = '') {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return timeStr || '';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (Number.isNaN(dt.getTime())) return timeStr || '';
+    const dayPart = `${DAY_NAMES[dt.getDay()]} · ${MONTH_NAMES[m - 1].toUpperCase()} ${d}`;
+    return timeStr ? `${dayPart} · ${timeStr}` : dayPart;
+  }
+
+  function flashField(el) {
+    if (!el) return;
+    el.classList.add('masa-ocr-flash');
+    setTimeout(() => el.classList.remove('masa-ocr-flash'), 1200);
+  }
+
+  function injectStyles() {
+    if (document.getElementById('masa-updates-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'masa-updates-styles';
+    style.textContent = `
+      .masa-ocr-flash {
+        border-color: #39FF14 !important;
+        box-shadow: 0 0 0 2px rgba(57, 255, 20, 0.45), 0 0 14px rgba(57, 255, 20, 0.3) !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // -------------------------------------------------------------------------
+  // TOP BAR FALLBACK (Only runs if older index.html still has #btn-open-vault)
+  // -------------------------------------------------------------------------
+  function ensureTopBarClean() {
+    const legacyVaultBtn = document.getElementById('btn-open-vault');
+    if (legacyVaultBtn) {
+      legacyVaultBtn.classList.add('hidden');
+      legacyVaultBtn.setAttribute('aria-hidden', 'true');
+      legacyVaultBtn.setAttribute('tabindex', '-1');
+    }
+    if (!document.getElementById('btn-footer-vault')) {
+      const cloudPill = document.getElementById('top-right-cloud-pill');
+      if (cloudPill && !cloudPill.dataset.masaVaultWired) {
+        cloudPill.dataset.masaVaultWired = '1';
+        cloudPill.addEventListener(
+          'click',
+          (e) => {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (legacyVaultBtn) legacyVaultBtn.click();
+            else document.getElementById('modal-vault')?.classList.remove('hidden');
+          },
+          true
+        );
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // RECEIPT MODAL & SISTER-IN-LAW OCR UI ENHANCEMENTS
+  // -------------------------------------------------------------------------
+  function setupReceiptOcrUI() {
+    const dateInput = document.getElementById('receipt-date');
+    if (dateInput && !document.getElementById('masa-receipt-day-badge')) {
+      const parent = dateInput.parentElement;
+      const lbl = parent?.querySelector('label');
+      if (lbl) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-1 mb-1';
+        lbl.classList.remove('mb-1');
+        const badge = document.createElement('span');
+        badge.id = 'masa-receipt-day-badge';
+        badge.className = 'text-[10px] font-mono text-slime truncate';
+        parent.insertBefore(row, lbl);
+        row.appendChild(lbl);
+        row.appendChild(badge);
+      }
+      dateInput.addEventListener('change', () => {
+        updateReceiptDayBadge(dateInput.value, pendingReceiptTime);
+      });
+    }
+
+    const previewWrap = document.getElementById('receipt-preview-wrap');
+    if (previewWrap && !document.getElementById('masa-ocr-status')) {
+      const statusBox = document.createElement('div');
+      statusBox.id = 'masa-ocr-status';
+      statusBox.className =
+        'hidden rounded-lg bg-obsidian border border-slime/30 px-3 py-2 text-[11px] text-slime flex items-center justify-between gap-2';
+      statusBox.innerHTML = '<span id="masa-ocr-status-text">⚡ Scanning receipt...</span>';
+
+      const debugWrap = document.createElement('details');
+      debugWrap.id = 'masa-ocr-debug-wrap';
+      debugWrap.className = 'hidden text-[10px] text-ash';
+      debugWrap.innerHTML =
+        '<summary class="cursor-pointer hover:text-slime select-none">Show Raw OCR Text</summary>' +
+        '<pre id="masa-ocr-debug" class="mt-1.5 p-2 rounded bg-obsidian border border-slime/15 whitespace-pre-wrap break-all font-mono text-[10px] text-ash max-h-28 overflow-y-auto"></pre>';
+
+      previewWrap.parentElement.insertBefore(statusBox, previewWrap);
+      previewWrap.parentElement.insertBefore(debugWrap, previewWrap);
+    }
+
+    const dlBtn = document.getElementById('btn-download-receipt-img');
+    if (dlBtn && !document.getElementById('btn-masa-rescan')) {
+      const rescanBtn = document.createElement('button');
+      rescanBtn.id = 'btn-masa-rescan';
+      rescanBtn.type = 'button';
+      rescanBtn.className =
+        'px-2.5 py-1 rounded bg-slime/15 hover:bg-slime/25 border border-slime/40 text-[11px] font-semibold text-slime transition';
+      rescanBtn.textContent = '⚡ Re-Scan';
+      dlBtn.insertAdjacentElement('afterend', rescanBtn);
+
+      rescanBtn.addEventListener('click', () => {
+        const imgSrc = document.getElementById('receipt-preview-img')?.getAttribute('src') || '';
+        if (!imgSrc || !imgSrc.startsWith('data:image')) return;
+        scanAndFillReceiptModal(imgSrc, { isExistingCompressed: true, autoSave: true });
+      });
+    }
+
+    // Add 1-click "⚡ Auto-Scan Proofs" button on the Sister-in-Law Payback card
+    const copySilBtn = document.getElementById('btn-copy-sil');
+    if (copySilBtn && !document.getElementById('btn-masa-scan-all-proofs')) {
+      const scanAllBtn = document.createElement('button');
+      scanAllBtn.id = 'btn-masa-scan-all-proofs';
+      scanAllBtn.type = 'button';
+      scanAllBtn.className =
+        'px-3 py-1.5 rounded-lg bg-void hover:bg-surface border border-slime/35 hover:border-slime text-xs font-semibold text-slime transition';
+      scanAllBtn.textContent = '⚡ Auto-Scan Proofs';
+      copySilBtn.insertAdjacentElement('beforebegin', scanAllBtn);
+      scanAllBtn.addEventListener('click', runBulkProofScan);
+    }
+  }
+
+  function updateReceiptDayBadge(dateStr, timeStr = '') {
+    const badge = document.getElementById('masa-receipt-day-badge');
+    if (badge) badge.textContent = formatDayBadge(dateStr, timeStr);
+    const dateInput = document.getElementById('receipt-date');
+    if (dateInput) dateInput.dataset.paidTime = timeStr || '';
+  }
+
+  function setOcrStatus(text, tone = 'slime') {
+    const box = document.getElementById('masa-ocr-status');
+    const lbl = document.getElementById('masa-ocr-status-text');
+    if (!box || !lbl) return;
+    if (!text) {
+      box.classList.add('hidden');
+      return;
+    }
+    lbl.textContent = text;
+    box.classList.remove('hidden', 'border-slime/30', 'text-slime', 'border-acid/45', 'text-acid');
+    if (tone === 'acid') {
+      box.classList.add('border-acid/45', 'text-acid');
+    } else {
+      box.classList.add('border-slime/30', 'text-slime');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // LAZY TESSERACT.JS v5 OCR ENGINE + MULTI-PASS PREPROCESSOR
+  // -------------------------------------------------------------------------
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (ocrScriptPromise) return ocrScriptPromise;
+    ocrScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.async = true;
+      s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract missing')));
+      s.onerror = () => reject(new Error('Could not load Tesseract.js'));
+      document.head.appendChild(s);
+    });
+    return ocrScriptPromise;
+  }
+
+  async function getOcrWorker() {
+    if (ocrWorkerPromise) return ocrWorkerPromise;
+    ocrWorkerPromise = (async () => {
+      const T = await loadTesseract();
+      return await T.createWorker('eng', 1, { workerBlobURL: true });
+    })();
+    return ocrWorkerPromise;
+  }
+
+  function loadImageFromSource(source) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Invalid image'));
+      if (typeof source === 'string') {
+        img.src = source;
+      } else {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('File read failed'));
+        reader.onload = (ev) => {
+          img.src = String(ev.target?.result || '');
+        };
+        reader.readAsDataURL(source);
+      }
+    });
+  }
+
+  function preprocessForOcr(img, pass = 1) {
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const isTall = ih / Math.max(1, iw) > 1.45;
+
+    let sx = 0, sw = iw, sy = 0, sh = ih;
+    if (pass === 1 && isTall) {
+      sy = Math.round(ih * 0.08);
+      sh = Math.round(ih * 0.80);
+    } else if (pass === 2) {
+      sx = Math.round(iw * 0.03);
+      sw = Math.round(iw * 0.94);
+      sy = isTall ? Math.round(ih * 0.14) : 0;
+      sh = isTall ? Math.round(ih * 0.66) : ih;
+    } else if (pass === 3) {
+      // Tight zoom on the central Amount / Date & Time / Reference Number area
+      sx = Math.round(iw * 0.02);
+      sw = Math.round(iw * 0.96);
+      sy = isTall ? Math.round(ih * 0.28) : Math.round(ih * 0.18);
+      sh = isTall ? Math.round(ih * 0.46) : Math.round(ih * 0.66);
+    }
+
+    const minTargetW = pass === 3 ? 1600 : pass === 2 ? 1400 : 1200;
+    const maxTargetW = 1900;
+    const scale = Math.min(maxTargetW / Math.max(1, sw), Math.max(1.5, minTargetW / Math.max(1, sw)));
+    const cw = Math.max(1, Math.round(sw * scale));
+    const ch = Math.max(1, Math.round(sh * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+
+    const imgData = ctx.getImageData(0, 0, cw, ch);
+    const d = imgData.data;
+    const gray = new Uint8Array(cw * ch);
+    let minL = 255;
+    let maxL = 0;
+
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      const l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      gray[p] = l;
+      if (l < minL) minL = l;
+      if (l > maxL) maxL = l;
+    }
+
+    const span = Math.max(1, maxL - minL);
+    if (pass === 1) {
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const v = Math.min(255, Math.max(0, Math.round(((gray[p] - minL) / span) * 255)));
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+    } else {
+      // Otsu adaptive threshold
+      const hist = new Uint32Array(256);
+      for (let p = 0; p < gray.length; p++) {
+        const v = Math.min(255, Math.max(0, Math.round(((gray[p] - minL) / span) * 255)));
+        gray[p] = v;
+        hist[v]++;
+      }
+      let sum = 0;
+      for (let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, maxVar = 0, thresh = 175;
+      const total = gray.length;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t];
+        if (!wB) continue;
+        const wF = total - wB;
+        if (!wF) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const between = wB * wF * (mB - mF) * (mB - mF);
+        if (between > maxVar) {
+          maxVar = between;
+          thresh = t;
+        }
+      }
+      const cut = Math.min(220, Math.max(110, pass === 3 ? thresh + 12 : thresh));
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const v = gray[p] > cut ? 255 : 0;
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  }
+
+  function normalizeOcrDigits(str) {
+    return String(str || '')
+      .replace(/[OoQq]/g, '0')
+      .replace(/[Il|!]/g, '1')
+      .replace(/[Ss]/g, '5')
+      .replace(/B/g, '8')
+      .replace(/Z/g, '2')
+      .replace(/G/g, '6');
+  }
+
+  function parseReceiptText(rawText) {
+    const text = String(rawText || '').replace(/\r/g, '\n');
+    const lower = text.toLowerCase();
+    const res = { channel: '', paidDate: '', paidTime: '', refNo: '', amount: 0 };
+
+    // 1. Payment Channel
+    if (lower.includes('instapay')) res.channel = 'GCash InstaPay';
+    else if (lower.includes('maya') || lower.includes('paymaya')) res.channel = 'Maya';
+    else if (/(bdo|bpi|unionbank|metrobank|seabank|gotyme|landbank|pnb|rcbc)/.test(lower)) res.channel = 'Bank Transfer';
+    else if (
+      lower.includes('gcash') ||
+      lower.includes('transfer from') ||
+      lower.includes('express send') ||
+      lower.includes('send money') ||
+      lower.includes('transaction details')
+    ) {
+      res.channel = 'GCash Express Send';
+    }
+
+    // 2. Date
+    const monthMap = {
+      jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+      jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+    };
+    const dateText = text.replace(/\bN0v\b/gi, 'Nov').replace(/\b0ct\b/gi, 'Oct');
+
+    let m = dateText.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,-]+(\d{1,2})[\s,.-]+(20\d{2})\b/i);
+    if (m) {
+      const mo = monthMap[m[1].slice(0, 3).toLowerCase()];
+      const dy = Number(m[2]);
+      if (mo && dy >= 1 && dy <= 31) {
+        res.paidDate = `${m[3]}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+      }
+    }
+    if (!res.paidDate) {
+      m = dateText.match(/\b(\d{1,2})[\s.,-]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,.-]+(20\d{2})\b/i);
+      if (m) {
+        const dy = Number(m[1]);
+        const mo = monthMap[m[2].slice(0, 3).toLowerCase()];
+        if (mo && dy >= 1 && dy <= 31) {
+          res.paidDate = `${m[3]}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+        }
+      }
+    }
+    if (!res.paidDate) {
+      m = dateText.match(/\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/);
+      if (m) {
+        res.paidDate = `${m[1]}-${String(Number(m[2])).padStart(2, '0')}-${String(Number(m[3])).padStart(2, '0')}`;
+      }
+    }
+    if (!res.paidDate) {
+      m = dateText.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2})\b/);
+      if (m) {
+        const a = Number(m[1]), b = Number(m[2]);
+        const mo = a > 12 ? b : a;
+        const dy = a > 12 ? a : b;
+        if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+          res.paidDate = `${m[3]}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+        }
+      }
+    }
+
+    // 3. Time
+    const tm = text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+    if (tm) res.paidTime = tm[1].replace(/\s+/g, ' ').toUpperCase();
+
+    // 4. Blacklist PH mobile numbers so we never grab them as Ref #
+    const phoneSet = new Set();
+    (normalizeOcrDigits(text).match(/\b(?:09\d{9}|639\d{9})\b/g) || []).forEach((p) => phoneSet.add(p));
+
+    function cleanRef(rawChunk) {
+      const withoutIcon = String(rawChunk || '')
+        .trim()
+        .replace(/\s+[A-Za-z0-9\[\]\(\)©®@■□oO0]{1,2}$/, '');
+      const digits = normalizeOcrDigits(withoutIcon).replace(/\D/g, '');
+      if (digits.length < 8 || digits.length > 20) return '';
+      if (phoneSet.has(digits) || /^09\d{9}$/.test(digits) || /^639\d{9}$/.test(digits)) return '';
+      if ((res.channel.startsWith('GCash') || lower.includes('transfer from')) && digits.length === 14 && /[08]$/.test(digits)) {
+        return digits.slice(0, 13);
+      }
+      return digits;
+    }
+
+    const refMatch = text.match(/(?:reference\s*(?:number|no\.?|#)?|ref\.?\s*(?:number|no\.?|#)?)\s*[:\-]?\s*([^\n]{6,34})/i);
+    if (refMatch) {
+      const picked = cleanRef(refMatch[1]);
+      if (picked) res.refNo = picked;
+    }
+
+    if (!res.refNo) {
+      const lines = text.split('\n');
+      for (const line of lines) {
+        if (/transfer\s+from|^\s*to\s+09/i.test(line)) continue;
+        const chunks = line.match(/[A-Za-z0-9][A-Za-z0-9\s\-]{8,22}/g) || [];
+        for (const ch of chunks) {
+          const cand = cleanRef(ch);
+          if (cand && cand.length >= 9 && cand.length <= 16) {
+            res.refNo = cand;
+            break;
+          }
+        }
+        if (res.refNo) break;
+      }
+    }
+
+    // 5. Amount
+    const amtMatch = text.match(/(?:amount|total)[^\d-]{0,16}-?\s*(?:₱|php|p)?\s*([\d,]+(?:\.\d{2})?)/i);
+    if (amtMatch) {
+      const val = Math.round(Number(amtMatch[1].replace(/,/g, '')));
+      if (val > 0 && val < 10000000) res.amount = val;
+    }
+
+    return res;
+  }
+
+  async function runMultiPassOcr(source, isExistingCompressed = false) {
+    const img = await loadImageFromSource(source);
+    const worker = await getOcrWorker();
+
+    const merged = { channel: '', paidDate: '', paidTime: '', refNo: '', amount: 0, rawText: '' };
+    const passes = isExistingCompressed ? [1, 2, 3] : [1, 2];
+    const logs = [];
+
+    for (const p of passes) {
+      const canvas = preprocessForOcr(img, p);
+      const out = await worker.recognize(canvas);
+      const txt = out?.data?.text || '';
+      logs.push(`--- PASS ${p} ---\n${txt.trim()}`);
+      const parsed = parseReceiptText(txt);
+      if (!merged.channel && parsed.channel) merged.channel = parsed.channel;
+      if (!merged.paidDate && parsed.paidDate) merged.paidDate = parsed.paidDate;
+      if (!merged.paidTime && parsed.paidTime) merged.paidTime = parsed.paidTime;
+      if (!merged.refNo && parsed.refNo) merged.refNo = parsed.refNo;
+      if (!merged.amount && parsed.amount) merged.amount = parsed.amount;
+      if (merged.refNo && merged.paidDate) break;
+    }
+
+    merged.rawText = logs.join('\n\n');
+    return merged;
+  }
+
+  async function scanAndFillReceiptModal(source, opts = {}) {
+    const { isExistingCompressed = false, autoSave = false } = opts;
+    const token = ++activeScanToken;
+    const modal = document.getElementById('modal-receipt');
+    const targetType = document.getElementById('receipt-target-type')?.value || 'expense';
+    const expIdAtStart = document.getElementById('receipt-exp-id')?.value || '';
+
+    setOcrStatus('⚡ Scanning receipt for Date, Day & Reference #...');
+    try {
+      const ocr = await runMultiPassOcr(source, isExistingCompressed);
+
+      if (
+        token !== activeScanToken ||
+        modal?.classList.contains('hidden') ||
+        (document.getElementById('receipt-exp-id')?.value || '') !== expIdAtStart
+      ) {
+        return;
+      }
+
+      const debugWrap = document.getElementById('masa-ocr-debug-wrap');
+      const debugPre = document.getElementById('masa-ocr-debug');
+      if (debugWrap && debugPre && ocr.rawText) {
+        debugPre.textContent = ocr.rawText;
+        debugWrap.classList.remove('hidden');
+      }
+
+      const filled = [];
+      const chanEl = document.getElementById('receipt-channel');
+      const dateEl = document.getElementById('receipt-date');
+      const refEl = document.getElementById('receipt-ref');
+
+      if (ocr.channel && chanEl) {
+        chanEl.value = ocr.channel;
+        flashField(chanEl);
+        filled.push('Channel');
+      }
+      if (ocr.paidDate && dateEl) {
+        dateEl.value = ocr.paidDate;
+        flashField(dateEl);
+        filled.push('Date');
+      }
+      if (ocr.paidTime) {
+        pendingReceiptTime = ocr.paidTime;
+        filled.push('Time');
+      }
+      if (ocr.refNo && refEl) {
+        refEl.value = ocr.refNo;
+        flashField(refEl);
+        filled.push('Ref #');
+      }
+
+      const finalDate = dateEl?.value || '';
+      updateReceiptDayBadge(finalDate, pendingReceiptTime);
+
+      const subEl = document.getElementById('modal-receipt-sub');
+      if (subEl && finalDate) {
+        const prefix = subEl.textContent.split('•')[0].trim();
+        subEl.textContent = `${prefix} • ${formatDayBadge(finalDate, pendingReceiptTime)}`;
+      }
+
+      if (filled.length > 0) {
+        const api = window.__masaVaultApi;
+        if (autoSave && api && expIdAtStart && (ocr.refNo || ocr.paidDate)) {
+          const patch = {
+            channel: chanEl?.value || 'GCash InstaPay',
+            paidDate: finalDate,
+            paidTime: pendingReceiptTime || '',
+            refNo: refEl?.value.trim() || '',
+            notes: document.getElementById('receipt-notes')?.value.trim() || '',
+          };
+          api.updateReceiptFields(
+            targetType,
+            expIdAtStart,
+            patch,
+            `Auto-scanned receipt${patch.refNo ? ` (Ref #${patch.refNo})` : ''}`
+          );
+          setOcrStatus(`✓ Auto-extracted & synced: ${filled.join(', ')}`, 'slime');
+        } else {
+          setOcrStatus(`✓ Auto-filled: ${filled.join(', ')} — click Save Receipt to sync.`, 'slime');
+        }
+      } else if (isExistingCompressed) {
+        setOcrStatus(
+          'Old compressed proof is too blurry for OCR — tap 📷 Upload Photo with the original screenshot once to auto-fill.',
+          'acid'
+        );
+      } else {
+        setOcrStatus(
+          'Could not detect Ref # or Date automatically — check "Show Raw OCR Text" or enter manually.',
+          'acid'
+        );
+      }
+    } catch (err) {
+      console.warn('MASA OCR scan error:', err);
+      setOcrStatus('Auto-scan unavailable right now — enter details manually.', 'acid');
+    }
+  }
+
+  async function runBulkProofScan() {
+    if (bulkScanRunning) return;
+    const api = window.__masaVaultApi;
+    if (!api) return;
+
+    const st = api.getState();
+    const queue = [];
+
+    (st.sisterInLaw?.payments || []).forEach((p) => {
+      if (p.receipt?.imageData && (!p.receipt.refNo || !p.receipt.paidDate)) {
+        queue.push({ targetType: 'sil', id: p.id, label: p.note || 'Payback', receipt: p.receipt });
+      }
+    });
+
+    const activeM = (st.months || []).find((m) => m.id === st.activeMonth);
+    (activeM?.expenses || []).forEach((e) => {
+      if (e.receipt?.imageData && (!e.receipt.refNo || !e.receipt.paidDate)) {
+        queue.push({ targetType: 'expense', id: e.id, label: e.name, receipt: e.receipt });
+      }
+    });
+
+    if (!queue.length) {
+      api.toast('All uploaded proofs already have their Date & Ref # filled ✓');
+      return;
+    }
+
+    bulkScanRunning = true;
+    const btn = document.getElementById('btn-masa-scan-all-proofs');
+    if (btn) btn.textContent = `⚡ Scanning 0/${queue.length}...`;
+
+    let updatedCount = 0;
+    let blurryCount = 0;
+
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
+      if (btn) btn.textContent = `⚡ Scanning ${i + 1}/${queue.length}...`;
+      try {
+        const ocr = await runMultiPassOcr(item.receipt.imageData, true);
+        const patch = {};
+        if (ocr.channel && !item.receipt.channel) patch.channel = ocr.channel;
+        if (ocr.paidDate && !item.receipt.paidDate) patch.paidDate = ocr.paidDate;
+        if (ocr.paidTime && !item.receipt.paidTime) patch.paidTime = ocr.paidTime;
+        if (ocr.refNo && !item.receipt.refNo) patch.refNo = ocr.refNo;
+
+        if (Object.keys(patch).length > 0) {
+          api.updateReceiptFields(
+            item.targetType,
+            item.id,
+            patch,
+            `Auto-scanned "${item.label}"${patch.refNo ? ` (Ref #${patch.refNo})` : ''}`
+          );
+          updatedCount++;
+        } else {
+          blurryCount++;
+        }
+      } catch (_) {
+        blurryCount++;
+      }
+    }
+
+    bulkScanRunning = false;
+    if (btn) btn.textContent = '⚡ Auto-Scan Proofs';
+
+    if (updatedCount > 0) {
+      api.toast(`Auto-updated ${updatedCount} proof(s) & synced live!`);
+    } else if (blurryCount > 0) {
+      api.toast('Old compressed proof(s) were too blurry — re-upload original screenshot once to auto-fill.');
+    }
+  }
+
+  function setupReceiptCaptureHooks() {
+    // Capture-phase intercept: grabs the ORIGINAL full-res File BEFORE index.html compresses or clears input.value
+    document.addEventListener(
+      'change',
+      (e) => {
+        const target = e.target;
+        if (!target || target.tagName !== 'INPUT' || target.type !== 'file') return;
+        const file = target.files?.[0];
+        if (!file) return;
+
+        if (target.id === 'receipt-file-input') {
+          setTimeout(() => {
+            scanAndFillReceiptModal(file, { isExistingCompressed: false, autoSave: false });
+          }, 60);
+        } else if (target.id === 'sil-inline-file') {
+          const statusEl = document.getElementById('sil-inline-img-status');
+          if (statusEl) statusEl.textContent = '⚡ Scanning receipt...';
+          runMultiPassOcr(file, false)
+            .then((ocr) => {
+              const amtEl = document.getElementById('sil-amount');
+              const dateEl = document.getElementById('sil-date');
+              const refEl = document.getElementById('sil-inline-ref');
+              const noteEl = document.getElementById('sil-note');
+              if (ocr.amount && amtEl && !amtEl.value) {
+                amtEl.value = ocr.amount;
+                flashField(amtEl);
+              }
+              if (ocr.paidDate && dateEl) {
+                dateEl.value = ocr.paidDate;
+                flashField(dateEl);
+              }
+              if (ocr.refNo && refEl) {
+                refEl.value = ocr.refNo;
+                flashField(refEl);
+              }
+              if (ocr.channel && noteEl && !noteEl.value) {
+                noteEl.value = ocr.channel;
+                flashField(noteEl);
+              }
+              if (statusEl) {
+                statusEl.textContent = ocr.refNo
+                  ? `✓ Scanned Ref #${ocr.refNo}`
+                  : ocr.paidDate
+                  ? `✓ Scanned ${ocr.paidDate}`
+                  : 'Screenshot attached ✓';
+              }
+            })
+            .catch(() => {
+              if (statusEl) statusEl.textContent = 'Screenshot attached ✓';
+            });
+        }
+      },
+      true
+    );
+
+    // Watch #modal-receipt opening: display saved Day/Time badge & auto-scan existing proofs missing Ref #
+    const modal = document.getElementById('modal-receipt');
+    if (modal && !modal.dataset.masaOcrObserved) {
+      modal.dataset.masaOcrObserved = '1';
+      let wasHidden = modal.classList.contains('hidden');
+
+      new MutationObserver(() => {
+        const isHidden = modal.classList.contains('hidden');
+        if (wasHidden && !isHidden) {
+          const targetType = document.getElementById('receipt-target-type')?.value || 'expense';
+          const id = document.getElementById('receipt-exp-id')?.value || '';
+          const savedReceipt = window.__masaVaultApi?.getReceipt(targetType, id);
+          pendingReceiptTime = savedReceipt?.paidTime || '';
+
+          setOcrStatus('');
+          document.getElementById('masa-ocr-debug-wrap')?.classList.add('hidden');
+          const dateVal = document.getElementById('receipt-date')?.value || '';
+          updateReceiptDayBadge(dateVal, pendingReceiptTime);
+
+          const refVal = (document.getElementById('receipt-ref')?.value || '').trim();
+          const imgSrc = document.getElementById('receipt-preview-img')?.getAttribute('src') || '';
+          if (!refVal && imgSrc && imgSrc.startsWith('data:image')) {
+            scanAndFillReceiptModal(imgSrc, { isExistingCompressed: true, autoSave: true });
+          }
+        } else if (!wasHidden && isHidden) {
+          activeScanToken++;
+        }
+        wasHidden = isHidden;
+      }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+
+  // -------------------------------------------------------------------------
+  // 4. ANDROID PWA INSTALL, SERVICE WORKER, SHARE-FROM-GCASH & STEALTH MODE
+  // -------------------------------------------------------------------------
+  const STEALTH_KEY = 'masa_stealth_privacy_v1';
+  const SHARE_CACHE_NAME = 'masa-shared-receipt-v1';
+  let deferredInstallPrompt = null;
+  let pendingSharedFile = null;
+
+  function ensurePwaHeadTags() {
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = './manifest.json';
+      document.head.appendChild(link);
+    }
+    if (!document.querySelector('meta[name="theme-color"]')) {
+      const meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.content = '#040504';
+      document.head.appendChild(meta);
+    }
+    if (!document.querySelector('link[rel="icon"]')) {
+      const icon = document.createElement('link');
+      icon.rel = 'icon';
+      icon.type = 'image/png';
+      icon.href = './icon-192.png';
+      document.head.appendChild(icon);
+    }
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+      const apple = document.createElement('link');
+      apple.rel = 'apple-touch-icon';
+      apple.href = './icon-192.png';
+      document.head.appendChild(apple);
+    }
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      return;
+    }
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+      console.warn('MASA SW registration skipped:', err);
+    });
+  }
+
+  function isRunningStandalone() {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function setupInstallButton() {
+    if (isRunningStandalone()) return;
+
+    const createOrShowInstallBtn = () => {
+      let btn = document.getElementById('btn-masa-install-app');
+      if (!btn) {
+        const lockBtn = document.getElementById('btn-header-lock');
+        if (!lockBtn || !lockBtn.parentElement) return;
+        btn = document.createElement('button');
+        btn.id = 'btn-masa-install-app';
+        btn.type = 'button';
+        btn.className =
+          'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/55 text-slime text-xs font-semibold transition slime-glow-sm';
+        btn.innerHTML = '<span>📲</span><span>Install App</span>';
+        lockBtn.insertAdjacentElement('afterend', btn);
+
+        btn.addEventListener('click', async () => {
+          if (!deferredInstallPrompt) return;
+          deferredInstallPrompt.prompt();
+          try {
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice?.outcome === 'accepted') {
+              btn.classList.add('hidden');
+              window.__masaVaultApi?.toast('Installing MASA Vault to your home screen!');
+            }
+          } catch (_) {}
+          deferredInstallPrompt = null;
+        });
+      }
+      btn.classList.remove('hidden');
+    };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      createOrShowInstallBtn();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      document.getElementById('btn-masa-install-app')?.classList.add('hidden');
+      window.__masaVaultApi?.toast('MASA Vault installed on your device!');
+    });
+  }
+
+  // Inject a shared File directly into an <input type="file"> so existing compression + OCR hooks run cleanly
+  function dispatchFileToInput(inputEl, file) {
+    if (!inputEl || !file) return false;
+    try {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      inputEl.files = dt.files;
+      inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (err) {
+      console.warn('Could not attach shared file to input:', err);
+      return false;
+    }
+  }
+
+  function renderSharedReceiptDrawer(file) {
+    if (!file) return;
+    document.getElementById('masa-shared-drawer')?.remove();
+
+    const st = window.__masaVaultApi?.getState();
+    const activeM = st?.months?.find((m) => m.id === st.activeMonth);
+    const expenses = activeM?.expenses || [];
+
+    const optionsHtml = expenses
+      .map((e) => {
+        const safeName = String(e.name || 'Expense')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const tag = e.status === 'paid' ? 'Paid' : 'Pending';
+        return `<option value="${e.id}">${safeName} (${tag})</option>`;
+      })
+      .join('');
+
+    const drawer = document.createElement('div');
+    drawer.id = 'masa-shared-drawer';
+    drawer.className =
+      'fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:w-[390px] z-[80] rounded-xl bg-obsidian border border-slime/55 p-4 shadow-2xl slime-glow space-y-3';
+    drawer.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-[10px] font-tour uppercase tracking-widest text-slime">📲 Shared From Android</div>
+          <div class="text-xs font-semibold text-stark mt-0.5">GCash / Receipt Screenshot Ready</div>
+        </div>
+        <button id="btn-close-shared-drawer" type="button" class="text-ash hover:text-stark text-lg leading-none">&times;</button>
+      </div>
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <select id="masa-shared-exp-select" class="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-void border border-slime/25 text-xs text-stark focus:outline-none focus:border-slime">
+            ${optionsHtml || '<option value="">No expenses in active month</option>'}
+          </select>
+          <button id="btn-shared-to-expense" type="button" class="px-3 py-2 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold whitespace-nowrap transition">
+            Attach Bill
+          </button>
+        </div>
+        <button id="btn-shared-to-sil" type="button" class="w-full py-2 rounded-lg bg-void hover:bg-surface border border-slime/35 text-xs font-semibold text-slime transition">
+          + Log as Sister-in-Law Payback (Auto-OCR)
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(drawer);
+
+    const closeDrawer = () => {
+      drawer.remove();
+      pendingSharedFile = null;
+    };
+
+    document.getElementById('btn-close-shared-drawer')?.addEventListener('click', closeDrawer);
+
+    document.getElementById('btn-shared-to-expense')?.addEventListener('click', () => {
+      const selId = document.getElementById('masa-shared-exp-select')?.value;
+      if (!selId) return;
+      const fileToUse = file;
+      closeDrawer();
+
+      if (window.innerWidth < 768) setMobileTab('ledger', false);
+      // If expense is currently pending, flip it to Paid so its Receipt button exists, then open Receipt Vault
+      let receiptBtn = document.querySelector(`#expense-tbody [data-open-receipt="${CSS.escape(selId)}"]`);
+      if (!receiptBtn) {
+        const toggleBtn = document.querySelector(`#expense-tbody [data-toggle-status="${CSS.escape(selId)}"]`);
+        if (toggleBtn) toggleBtn.click();
+      }
+      setTimeout(() => {
+        receiptBtn = document.querySelector(`#expense-tbody [data-open-receipt="${CSS.escape(selId)}"]`);
+        if (receiptBtn) {
+          receiptBtn.click();
+          setTimeout(() => {
+            const fileInput = document.getElementById('receipt-file-input');
+            dispatchFileToInput(fileInput, fileToUse);
+          }, 90);
+        }
+      }, 90);
+    });
+
+    document.getElementById('btn-shared-to-sil')?.addEventListener('click', () => {
+      const fileToUse = file;
+      closeDrawer();
+      if (window.innerWidth < 768) setMobileTab('payback', false);
+      const silForm = document.getElementById('form-sil-payback');
+      if (silForm?.classList.contains('hidden')) {
+        document.getElementById('btn-toggle-sil-form')?.click();
+      }
+      silForm?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        const silFileInput = document.getElementById('sil-inline-file');
+        dispatchFileToInput(silFileInput, fileToUse);
+      }, 120);
+    });
+  }
+
+  async function checkIncomingSharedReceipt() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shared_receipt') !== '1' || !('caches' in window)) return;
+
+    // Clean ?shared_receipt=1 from URL while preserving any #sync=... hash
+    try {
+      const cleanUrl = window.location.pathname + (window.location.hash || '');
+      history.replaceState(null, '', cleanUrl);
+    } catch (_) {}
+
+    try {
+      const cache = await caches.open(SHARE_CACHE_NAME);
+      const res = await cache.match('./__shared_receipt__');
+      if (!res) return;
+      const blob = await res.blob();
+      const rawName = decodeURIComponent(res.headers.get('X-Shared-Filename') || 'shared-receipt.jpg');
+      await cache.delete('./__shared_receipt__');
+
+      pendingSharedFile = new File([blob], rawName, { type: blob.type || 'image/jpeg' });
+
+      const appMain = document.getElementById('app-main');
+      if (appMain && !appMain.classList.contains('hidden')) {
+        renderSharedReceiptDrawer(pendingSharedFile);
+      } else if (appMain) {
+        // Wait until user unlocks the 4-digit PIN screen
+        const obs = new MutationObserver(() => {
+          if (!appMain.classList.contains('hidden') && pendingSharedFile) {
+            obs.disconnect();
+            setTimeout(() => renderSharedReceiptDrawer(pendingSharedFile), 200);
+          }
+        });
+        obs.observe(appMain, { attributes: true, attributeFilter: ['class'] });
+      }
+    } catch (err) {
+      console.warn('Could not read shared receipt:', err);
+    }
+  }
+
+  function setupStealthPrivacyMode() {
+    // Pure CSS zero-blur stealth masking (60fps mobile safe)
+    const styleEl = document.getElementById('masa-updates-styles');
+    if (styleEl && !styleEl.textContent.includes('masa-stealth-on')) {
+      styleEl.textContent += `
+        body.masa-stealth-on #kpi-funds,
+        body.masa-stealth-on #kpi-budget,
+        body.masa-stealth-on #kpi-unpaid,
+        body.masa-stealth-on #kpi-balance,
+        body.masa-stealth-on #pp-carryover-in,
+        body.masa-stealth-on #pp-transfers-logged,
+        body.masa-stealth-on #pp-unpaid-summary,
+        body.masa-stealth-on #pp-carryover-out,
+        body.masa-stealth-on #sil-total-given,
+        body.masa-stealth-on #sil-target-display,
+        body.masa-stealth-on #sil-remaining-label,
+        body.masa-stealth-on #inspector-day-total,
+        body.masa-stealth-on #expense-tbody td.tabular-nums,
+        body.masa-stealth-on #transfers-list .tabular-nums,
+        body.masa-stealth-on #sil-history-list .tabular-nums {
+          color: transparent !important;
+          text-shadow: 0 0 10px rgba(57, 255, 20, 0.55) !important;
+          user-select: none;
+        }
+      `;
+    }
+
+    const clockEl = document.getElementById('live-clock');
+    const clockPill = clockEl?.parentElement;
+    if (!clockPill || document.getElementById('btn-masa-stealth')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'btn-masa-stealth';
+    btn.type = 'button';
+    btn.title = 'Toggle Stealth Privacy Mask (Hide Amounts)';
+    btn.className =
+      'ml-1 pl-2 border-l border-slime/25 text-ash hover:text-slime text-xs leading-none transition cursor-pointer';
+    btn.textContent = '👁';
+    clockPill.appendChild(btn);
+
+    const applyStealth = (enabled) => {
+      document.body.classList.toggle('masa-stealth-on', enabled);
+      btn.textContent = enabled ? '🙈' : '👁';
+      btn.classList.toggle('text-slime', enabled);
+      btn.classList.toggle('text-ash', !enabled);
+      try {
+        localStorage.setItem(STEALTH_KEY, enabled ? '1' : '0');
+      } catch (_) {}
+    };
+
+    try {
+      applyStealth(localStorage.getItem(STEALTH_KEY) === '1');
+    } catch (_) {}
+
+    btn.addEventListener('click', () => {
+      const next = !document.body.classList.contains('masa-stealth-on');
+      applyStealth(next);
+    });
+  }
+
+
+  // -------------------------------------------------------------------------
+  // 5. THUMB-FRIENDLY MOBILE BOTTOM NAV BAR + FLOATING QUICK-ADD SHEET
+  // -------------------------------------------------------------------------
+  const MOBILE_TAB_KEY = 'masa_mobile_active_tab_v1';
+  let activeMobileTab = 'home';
+
+  function tagMainSectionsForMobileTabs() {
+    const main = document.getElementById('app-main');
+    if (!main) return;
+    const sections = Array.from(main.children).filter((el) => el.tagName === 'SECTION');
+    // Section layout in index.html:
+    // [0] Month Tabs (always visible)
+    // [1] KPI Cards -> home
+    // [2] Partial Payments -> home
+    // [3] Sister-in-Law Payback -> payback
+    // [4] Due-Date Timeline (#due-timeline-section) -> ledger
+    // [5] Expense Ledger -> ledger
+    // [6] Charts Row 1 -> charts
+    // [7] Charts Row 2 -> charts
+    sections.forEach((sec, idx) => {
+      if (idx === 0) {
+        sec.dataset.masaTab = 'always';
+      } else if (idx === 1 || idx === 2) {
+        sec.dataset.masaTab = 'home';
+      } else if (idx === 3) {
+        sec.dataset.masaTab = 'payback';
+      } else if (sec.id === 'due-timeline-section' || idx === 4 || idx === 5) {
+        sec.dataset.masaTab = 'ledger';
+      } else {
+        sec.dataset.masaTab = 'charts';
+      }
+    });
+  }
+
+  function setMobileTab(tabName, scrollToTop = true) {
+    const valid = ['home', 'ledger', 'payback', 'charts'];
+    if (!valid.includes(tabName)) return;
+    activeMobileTab = tabName;
+    document.body.dataset.masaMobileTab = tabName;
+    try {
+      sessionStorage.setItem(MOBILE_TAB_KEY, tabName);
+    } catch (_) {}
+
+    document.querySelectorAll('#masa-mobile-nav [data-nav-tab]').forEach((btn) => {
+      const isMatch = btn.getAttribute('data-nav-tab') === tabName;
+      btn.classList.toggle('masa-nav-active', isMatch);
+    });
+
+    if (tabName === 'charts') {
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
+
+    if (scrollToTop && window.innerWidth < 768) {
+      const mainTop = document.getElementById('app-main')?.offsetTop || 0;
+      if (window.scrollY > mainTop + 80) {
+        window.scrollTo({ top: Math.max(0, mainTop - 8), behavior: 'smooth' });
+      }
+    }
+  }
+
+  function setupMobileBottomNav() {
+    tagMainSectionsForMobileTabs();
+
+    const styleEl = document.getElementById('masa-updates-styles');
+    if (styleEl && !styleEl.textContent.includes('masa-mobile-nav')) {
+      styleEl.textContent += `
+        @media (max-width: 767px) {
+          body.masa-nav-visible {
+            padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+          }
+          body[data-masa-mobile-tab="home"] #app-main > section[data-masa-tab]:not([data-masa-tab="always"]):not([data-masa-tab="home"]),
+          body[data-masa-mobile-tab="ledger"] #app-main > section[data-masa-tab]:not([data-masa-tab="always"]):not([data-masa-tab="ledger"]),
+          body[data-masa-mobile-tab="payback"] #app-main > section[data-masa-tab]:not([data-masa-tab="always"]):not([data-masa-tab="payback"]),
+          body[data-masa-mobile-tab="charts"] #app-main > section[data-masa-tab]:not([data-masa-tab="always"]):not([data-masa-tab="charts"]) {
+            display: none !important;
+          }
+        }
+        #masa-mobile-nav {
+          background-color: rgba(8, 11, 8, 0.97);
+          border-top: 1px solid rgba(57, 255, 20, 0.24);
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.72);
+        }
+        .masa-nav-btn {
+          color: #9CA3AF;
+          transition: color 0.14s ease, transform 0.1s ease;
+        }
+        .masa-nav-btn:active {
+          transform: scale(0.92);
+        }
+        .masa-nav-btn.masa-nav-active {
+          color: #39FF14;
+        }
+        .masa-nav-btn.masa-nav-active .masa-nav-pill {
+          background: rgba(57, 255, 20, 0.14);
+          border-color: rgba(57, 255, 20, 0.4);
+        }
+        #masa-mobile-fab {
+          bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+          box-shadow: 0 6px 22px rgba(57, 255, 20, 0.42), 0 0 0 2px rgba(4, 5, 4, 0.9);
+          transition: transform 0.14s ease;
+        }
+        #masa-mobile-fab:active {
+          transform: scale(0.92);
+        }
+      `;
+    }
+
+    if (!document.getElementById('masa-mobile-nav')) {
+      const nav = document.createElement('nav');
+      nav.id = 'masa-mobile-nav';
+      nav.setAttribute('aria-label', 'Mobile Navigation');
+      nav.className = 'hidden md:hidden fixed bottom-0 inset-x-0 z-[55] select-none';
+      nav.innerHTML = `
+        <div class="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+          <button type="button" data-nav-tab="home" class="masa-nav-btn flex flex-col items-center justify-center gap-0.5">
+            <span class="masa-nav-pill px-3 py-0.5 rounded-full border border-transparent text-base leading-none">🏠</span>
+            <span class="text-[10px] font-tour uppercase tracking-wider">Home</span>
+          </button>
+          <button type="button" data-nav-tab="ledger" class="masa-nav-btn flex flex-col items-center justify-center gap-0.5">
+            <span class="masa-nav-pill px-3 py-0.5 rounded-full border border-transparent text-base leading-none">📋</span>
+            <span class="text-[10px] font-tour uppercase tracking-wider">Ledger</span>
+          </button>
+          <button type="button" data-nav-tab="payback" class="masa-nav-btn flex flex-col items-center justify-center gap-0.5">
+            <span class="masa-nav-pill px-3 py-0.5 rounded-full border border-transparent text-base leading-none">🤝</span>
+            <span class="text-[10px] font-tour uppercase tracking-wider">Payback</span>
+          </button>
+          <button type="button" id="btn-nav-gallery" class="masa-nav-btn flex flex-col items-center justify-center gap-0.5">
+            <span class="masa-nav-pill px-3 py-0.5 rounded-full border border-transparent text-base leading-none">🧾</span>
+            <span class="text-[10px] font-tour uppercase tracking-wider">Gallery</span>
+          </button>
+          <button type="button" data-nav-tab="charts" class="masa-nav-btn flex flex-col items-center justify-center gap-0.5">
+            <span class="masa-nav-pill px-3 py-0.5 rounded-full border border-transparent text-base leading-none">📊</span>
+            <span class="text-[10px] font-tour uppercase tracking-wider">Charts</span>
+          </button>
+        </div>
+      `;
+      document.body.appendChild(nav);
+
+      nav.addEventListener('click', (e) => {
+        const tabBtn = e.target.closest('[data-nav-tab]');
+        if (tabBtn) {
+          setMobileTab(tabBtn.getAttribute('data-nav-tab'), true);
+          return;
+        }
+        if (e.target.closest('#btn-nav-gallery')) {
+          openReceiptGalleryModal();
+        }
+      });
+    }
+
+    // Floating Quick-Add FAB + Action Sheet (Mobile only)
+    if (!document.getElementById('masa-mobile-fab')) {
+      const fab = document.createElement('button');
+      fab.id = 'masa-mobile-fab';
+      fab.type = 'button';
+      fab.setAttribute('aria-label', 'Quick Add');
+      fab.className =
+        'hidden md:hidden fixed right-4 z-[56] w-12 h-12 rounded-full bg-slime text-void font-tour text-2xl font-bold flex items-center justify-center';
+      fab.textContent = '+';
+      document.body.appendChild(fab);
+
+      const sheet = document.createElement('div');
+      sheet.id = 'masa-quick-sheet';
+      sheet.className = 'hidden fixed inset-0 z-[75] bg-black/75 flex items-end justify-center p-3';
+      sheet.innerHTML = `
+        <div class="w-full max-w-md rounded-2xl bg-obsidian border border-slime/40 p-4 space-y-2.5 shadow-2xl">
+          <div class="flex items-center justify-between border-b border-slime/15 pb-2">
+            <span class="font-tour text-sm uppercase tracking-widest text-slime">Quick Action</span>
+            <button type="button" data-close-quick-sheet class="text-ash hover:text-stark text-xl leading-none">&times;</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="qa-add-expense" class="p-3 rounded-xl bg-slime text-void font-bold text-xs flex items-center justify-center gap-1.5">+ Add Expense</button>
+            <button type="button" id="qa-log-transfer" class="p-3 rounded-xl bg-void border border-slime/30 text-stark font-semibold text-xs flex items-center justify-center gap-1.5">+ Log Transfer</button>
+            <button type="button" id="qa-log-payback" class="p-3 rounded-xl bg-void border border-slime/30 text-slime font-semibold text-xs flex items-center justify-center gap-1.5">+ Log SIL Payback</button>
+            <button type="button" id="qa-share-card" class="p-3 rounded-xl bg-void border border-acid/35 text-acid font-semibold text-xs flex items-center justify-center gap-1.5">🖼️ Share Dad Card</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(sheet);
+
+      const closeSheet = () => sheet.classList.add('hidden');
+      fab.addEventListener('click', () => sheet.classList.remove('hidden'));
+      sheet.addEventListener('click', (e) => {
+        if (e.target === sheet || e.target.closest('[data-close-quick-sheet]')) closeSheet();
+      });
+
+      document.getElementById('qa-add-expense')?.addEventListener('click', () => {
+        closeSheet();
+        document.getElementById('btn-header-add-expense')?.click();
+      });
+      document.getElementById('qa-log-transfer')?.addEventListener('click', () => {
+        closeSheet();
+        setMobileTab('home', false);
+        setTimeout(() => document.getElementById('btn-header-log-transfer')?.click(), 40);
+      });
+      document.getElementById('qa-log-payback')?.addEventListener('click', () => {
+        closeSheet();
+        setMobileTab('payback', false);
+        setTimeout(() => {
+          const form = document.getElementById('form-sil-payback');
+          if (form?.classList.contains('hidden')) document.getElementById('btn-toggle-sil-form')?.click();
+          form?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 40);
+      });
+      document.getElementById('qa-share-card')?.addEventListener('click', () => {
+        closeSheet();
+        generateAndShareDaddyCard();
+      });
+    }
+
+    // Keep mobile nav synced with lock/unlock state
+    const appMain = document.getElementById('app-main');
+    const syncNavVisibility = () => {
+      const unlocked = Boolean(appMain && !appMain.classList.contains('hidden'));
+      const nav = document.getElementById('masa-mobile-nav');
+      const fab = document.getElementById('masa-mobile-fab');
+      nav?.classList.toggle('hidden', !unlocked);
+      fab?.classList.toggle('hidden', !unlocked);
+      document.body.classList.toggle('masa-nav-visible', unlocked);
+      if (unlocked) {
+        updateVaultStorageMeters();
+        updateRentBufferSweepButton();
+      }
+    };
+
+    try {
+      const savedTab = sessionStorage.getItem(MOBILE_TAB_KEY);
+      setMobileTab(savedTab || 'home', false);
+    } catch (_) {
+      setMobileTab('home', false);
+    }
+
+    syncNavVisibility();
+    if (appMain && !appMain.dataset.masaNavObserved) {
+      appMain.dataset.masaNavObserved = '1';
+      new MutationObserver(syncNavVisibility).observe(appMain, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+    }
+
+    // Auto-switch tabs if top-bar buttons are tapped on mobile
+    document.getElementById('btn-header-log-transfer')?.addEventListener(
+      'click',
+      () => {
+        if (window.innerWidth < 768) setMobileTab('home', false);
+      },
+      true
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. ANDROID BIOMETRIC QUICK-UNLOCK (FINGERPRINT / FACE VIA WEBAUTHN)
+  // -------------------------------------------------------------------------
+  const BIO_STORAGE_KEY = 'masa_bio_unlock_v1';
+  let pinCaptureBuf = '';
+  let lastVerifiedPin = '';
+
+  function bytesToB64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(String(b64 || ''));
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  function xorPinWithKey(pin4, keyBytes) {
+    const out = new Uint8Array(4);
+    for (let i = 0; i < 4; i++) {
+      out[i] = pin4.charCodeAt(i) ^ (keyBytes[i % keyBytes.length] || 0x5a);
+    }
+    return bytesToB64(out);
+  }
+
+  function unxorPinWithKey(maskedB64, keyBytes) {
+    const enc = b64ToBytes(maskedB64);
+    if (enc.length !== 4) return '';
+    let pin = '';
+    for (let i = 0; i < 4; i++) {
+      pin += String.fromCharCode(enc[i] ^ (keyBytes[i % keyBytes.length] || 0x5a));
+    }
+    return /^\d{4}$/.test(pin) ? pin : '';
+  }
+
+  function getSavedBioConfig() {
+    try {
+      const raw = localStorage.getItem(BIO_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.credIdB64 && parsed.maskedPin ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function replayPinUnlock(pin4) {
+    if (!/^\d{4}$/.test(pin4)) return;
+    document.getElementById('btn-pin-clear')?.click();
+    pin4.split('').forEach((digit, idx) => {
+      setTimeout(() => {
+        document.querySelector(`[data-pin-key="${digit}"]`)?.click();
+      }, 45 * (idx + 1));
+    });
+  }
+
+  async function triggerBiometricUnlock() {
+    const cfg = getSavedBioConfig();
+    if (!cfg || !window.PublicKeyCredential || !navigator.credentials?.get) return;
+
+    const btn = document.getElementById('btn-masa-bio-unlock');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) btn.innerHTML = '<span>⏳</span><span>Verifying Biometrics...</span>';
+
+    try {
+      const credIdBytes = b64ToBytes(cfg.credIdB64);
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          rpId: location.hostname,
+          allowCredentials: [{ type: 'public-key', id: credIdBytes }],
+          userVerification: 'required',
+          timeout: 60000,
+        },
+      });
+
+      if (assertion) {
+        const rawId = new Uint8Array(assertion.rawId);
+        const decodedPin = unxorPinWithKey(cfg.maskedPin, rawId);
+        if (decodedPin) {
+          replayPinUnlock(decodedPin);
+        } else {
+          const errEl = document.getElementById('pin-error-msg');
+          if (errEl) errEl.textContent = 'BIOMETRIC TOKEN EXPIRED — ENTER PIN';
+        }
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError' && err?.name !== 'NotAllowedError') {
+        const errEl = document.getElementById('pin-error-msg');
+        if (errEl) errEl.textContent = 'BIOMETRIC FAILED — USE 4-DIGIT PIN';
+      }
+    } finally {
+      if (btn) btn.innerHTML = origHtml;
+    }
+  }
+
+  async function enableBiometricUnlock() {
+    const api = window.__masaVaultApi;
+    if (!window.PublicKeyCredential || !navigator.credentials?.create) {
+      api?.toast('Fingerprint unlock is not supported in this browser.');
+      return;
+    }
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+      api?.toast('Fingerprint unlock requires your live HTTPS GitHub Pages link.');
+      return;
+    }
+
+    let pinToSave = lastVerifiedPin;
+    if (!/^\d{4}$/.test(pinToSave)) {
+      const entered = window.prompt('Confirm your current 4-digit vault PIN to bind Fingerprint Unlock on this phone:');
+      if (!entered || !/^\d{4}$/.test(entered.trim())) {
+        api?.toast('Cancelled — valid 4-digit PIN required.');
+        return;
+      }
+      pinToSave = entered.trim();
+    }
+
+    try {
+      const challenge = new Uint8Array(32);
+      const userId = new Uint8Array(16);
+      crypto.getRandomValues(challenge);
+      crypto.getRandomValues(userId);
+
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: 'MASA Budget Vault', id: location.hostname },
+          user: {
+            id: userId,
+            name: 'masa-vault-owner',
+            displayName: 'MASA Vault Owner',
+          },
+          pubKeyCredParams: [
+            { type: 'public-key', alg: -7 },
+            { type: 'public-key', alg: -257 },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+          },
+          timeout: 60000,
+        },
+      });
+
+      if (!cred) return;
+      const rawId = new Uint8Array(cred.rawId);
+      const payload = {
+        credIdB64: bytesToB64(rawId),
+        maskedPin: xorPinWithKey(pinToSave, rawId),
+      };
+      localStorage.setItem(BIO_STORAGE_KEY, JSON.stringify(payload));
+      refreshBiometricUI();
+      api?.toast('👆 Fingerprint Quick-Unlock enabled on this device!');
+    } catch (err) {
+      console.warn('Biometric setup error:', err);
+      api?.toast('Fingerprint setup cancelled or unavailable on this device.');
+    }
+  }
+
+  function disableBiometricUnlock() {
+    try {
+      localStorage.removeItem(BIO_STORAGE_KEY);
+    } catch (_) {}
+    refreshBiometricUI();
+    window.__masaVaultApi?.toast('Fingerprint Quick-Unlock disabled on this device.');
+  }
+
+  function refreshBiometricUI() {
+    const enabled = Boolean(getSavedBioConfig());
+    const lockBtn = document.getElementById('btn-masa-bio-unlock');
+    if (lockBtn) {
+      lockBtn.classList.toggle('hidden', !enabled);
+    }
+
+    const badge = document.getElementById('masa-bio-badge');
+    const toggleBtn = document.getElementById('btn-masa-bio-toggle');
+    if (badge) {
+      badge.textContent = enabled ? 'Enabled ✓' : 'Off';
+      badge.className = enabled
+        ? 'px-2 py-0.5 rounded bg-slime/15 border border-slime/35 text-[10px] font-bold text-slime'
+        : 'px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash';
+    }
+    if (toggleBtn) {
+      toggleBtn.textContent = enabled ? 'Disable Fingerprint' : '👆 Enable Fingerprint Unlock';
+      toggleBtn.className = enabled
+        ? 'px-3 py-1.5 rounded-lg bg-obsidian hover:bg-acid/15 border border-acid/35 text-xs font-semibold text-acid transition'
+        : 'px-3.5 py-1.5 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold transition slime-glow-sm';
+    }
+  }
+
+  function setupBiometricQuickUnlock() {
+    // 1. Quietly capture digits typed on lock screen so verified PIN is ready if user enables Fingerprint
+    document.addEventListener(
+      'click',
+      (e) => {
+        const keyBtn = e.target.closest('[data-pin-key]');
+        if (keyBtn) {
+          if (pinCaptureBuf.length < 4) pinCaptureBuf += keyBtn.getAttribute('data-pin-key');
+          return;
+        }
+        if (e.target.closest('#btn-pin-clear')) {
+          pinCaptureBuf = '';
+        } else if (e.target.closest('#btn-pin-back')) {
+          pinCaptureBuf = pinCaptureBuf.slice(0, -1);
+        }
+      },
+      true
+    );
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const lockEl = document.getElementById('pin-lock-screen');
+        if (!lockEl || lockEl.classList.contains('hidden')) return;
+        if (/^\d$/.test(e.key) && pinCaptureBuf.length < 4) pinCaptureBuf += e.key;
+        else if (e.key === 'Backspace') pinCaptureBuf = pinCaptureBuf.slice(0, -1);
+        else if (e.key === 'Escape') pinCaptureBuf = '';
+      },
+      true
+    );
+
+    const appMain = document.getElementById('app-main');
+    if (appMain && !appMain.dataset.masaBioObserved) {
+      appMain.dataset.masaBioObserved = '1';
+      new MutationObserver(() => {
+        if (!appMain.classList.contains('hidden')) {
+          if (/^\d{4}$/.test(pinCaptureBuf)) {
+            lastVerifiedPin = pinCaptureBuf;
+          }
+          pinCaptureBuf = '';
+        } else {
+          pinCaptureBuf = '';
+          refreshBiometricUI();
+        }
+      }).observe(appMain, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    // Re-wrap biometric token automatically if user updates their 4-digit PIN
+    document.getElementById('btn-save-pin')?.addEventListener(
+      'click',
+      () => {
+        const val = String(document.getElementById('input-new-pin')?.value || '').trim();
+        if (/^\d{4}$/.test(val)) {
+          lastVerifiedPin = val;
+          const cfg = getSavedBioConfig();
+          if (cfg) {
+            try {
+              const rawId = b64ToBytes(cfg.credIdB64);
+              cfg.maskedPin = xorPinWithKey(val, rawId);
+              localStorage.setItem(BIO_STORAGE_KEY, JSON.stringify(cfg));
+            } catch (_) {}
+          }
+        }
+      },
+      true
+    );
+
+    // 2. Inject "👆 Unlock with Fingerprint" button right under the PIN keypad
+    const lockScreen = document.getElementById('pin-lock-screen');
+    const keypadContainer = lockScreen?.querySelector('.grid.grid-cols-3');
+    if (keypadContainer && !document.getElementById('btn-masa-bio-unlock')) {
+      const bioBtn = document.createElement('button');
+      bioBtn.id = 'btn-masa-bio-unlock';
+      bioBtn.type = 'button';
+      bioBtn.className =
+        'hidden mt-1 w-full max-w-[272px] py-2.5 px-4 rounded-xl bg-slime/12 hover:bg-slime/22 border border-slime/45 text-slime text-xs font-semibold tracking-wider uppercase inline-flex items-center justify-center gap-2 transition slime-glow-sm';
+      bioBtn.innerHTML = '<span>👆</span><span>Unlock with Fingerprint</span>';
+      keypadContainer.insertAdjacentElement('afterend', bioBtn);
+      bioBtn.addEventListener('click', triggerBiometricUnlock);
+    }
+
+    // 3. Inject Biometric Settings row inside #modal-vault under the PIN panel
+    const pinBadge = document.getElementById('pin-status-badge');
+    const pinPanel = pinBadge?.closest('.rounded-xl');
+    if (pinPanel && !document.getElementById('masa-bio-settings-row')) {
+      const row = document.createElement('div');
+      row.id = 'masa-bio-settings-row';
+      row.className = 'pt-3 mt-2 border-t border-slime/15 space-y-2';
+      row.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-tour uppercase tracking-widest text-stark">Fingerprint / Biometric Quick-Unlock</span>
+          <span id="masa-bio-badge" class="px-2 py-0.5 rounded bg-surface border border-slime/20 text-[10px] font-semibold text-ash">Off</span>
+        </div>
+        <p class="text-[11px] text-ash leading-snug">
+          Uses your Android phone's hardware fingerprint/face sensor to unlock this device instantly (stored locally on this phone only, never synced to cloud).
+        </p>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-masa-bio-toggle" class="px-3.5 py-1.5 rounded-lg bg-slime hover:bg-slimeMid text-void text-xs font-bold transition slime-glow-sm">👆 Enable Fingerprint Unlock</button>
+        </div>
+      `;
+      pinPanel.appendChild(row);
+
+      document.getElementById('btn-masa-bio-toggle')?.addEventListener('click', () => {
+        if (getSavedBioConfig()) disableBiometricUnlock();
+        else enableBiometricUnlock();
+      });
+    }
+
+    refreshBiometricUI();
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. UNIFIED RECEIPT GALLERY + LIVE FIRESTORE CLOUD STORAGE METER
+  // -------------------------------------------------------------------------
+  let galleryFilter = 'all';
+  let galleryQuery = '';
+
+  function computeVaultStorageStats() {
+    const st = window.__masaVaultApi?.getState();
+    if (!st) return { usedKb: 0, capKb: 880, pct: 0, photoCount: 0, photoKb: 0 };
+    const totalBytes = JSON.stringify(st).length;
+    const usedKb = Math.max(1, Math.round(totalBytes / 1024));
+    const capKb = 880;
+    const pct = Math.min(100, Math.round((usedKb / capKb) * 100));
+
+    let photoCount = 0;
+    let photoBytes = 0;
+    (st.months || []).forEach((m) => {
+      (m.expenses || []).forEach((e) => {
+        if (e.receipt?.imageData) {
+          photoCount++;
+          photoBytes += e.receipt.imageData.length;
+        }
+      });
+    });
+    (st.sisterInLaw?.payments || []).forEach((p) => {
+      if (p.receipt?.imageData) {
+        photoCount++;
+        photoBytes += p.receipt.imageData.length;
+      }
+    });
+    const photoKb = Math.round((photoBytes * 3) / 4 / 1024);
+    return { usedKb, capKb, pct, photoCount, photoKb };
+  }
+
+  function updateVaultStorageMeters() {
+    const stats = computeVaultStorageStats();
+    const toneBar = stats.pct >= 88 ? 'bg-red-500' : stats.pct >= 70 ? 'bg-acid' : 'bg-slime';
+    const toneTxt = stats.pct >= 88 ? 'text-red-400' : stats.pct >= 70 ? 'text-acid' : 'text-slime';
+
+    document.querySelectorAll('[data-masa-storage-text]').forEach((el) => {
+      el.textContent = `${stats.usedKb} KB / ${stats.capKb} KB (${stats.pct}%)`;
+      el.className = `text-[11px] font-bold tabular-nums ${toneTxt}`;
+    });
+    document.querySelectorAll('[data-masa-storage-sub]').forEach((el) => {
+      el.textContent = `${stats.photoCount} receipt photo${stats.photoCount === 1 ? '' : 's'} (~${stats.photoKb} KB) · Firestore 1 MB safety meter`;
+    });
+    document.querySelectorAll('[data-masa-storage-bar]').forEach((el) => {
+      el.style.width = `${stats.pct}%`;
+      el.className = `h-full ${toneBar} transition-all duration-300`;
+    });
+  }
+
+  function collectAllReceipts() {
+    const st = window.__masaVaultApi?.getState();
+    if (!st) return [];
+    const items = [];
+
+    (st.sisterInLaw?.payments || []).forEach((p) => {
+      const r = p.receipt || {};
+      if (r.refNo || r.imageData || r.notes || r.paidDate) {
+        items.push({
+          targetType: 'sil',
+          id: p.id,
+          monthId: null,
+          badge: 'SIL PAYBACK',
+          title: p.note || 'Payback Entry',
+          amount: Number(p.amount) || 0,
+          paidDate: r.paidDate || p.date || '',
+          paidTime: r.paidTime || '',
+          channel: r.channel || 'GCash InstaPay',
+          refNo: r.refNo || '',
+          imageData: r.imageData || '',
+          imgKb: r.imageData ? Math.max(1, Math.round((r.imageData.length * 3) / 4 / 1024)) : 0,
+        });
+      }
+    });
+
+    (st.months || []).forEach((m) => {
+      (m.expenses || []).forEach((e) => {
+        const r = e.receipt || {};
+        if (r.refNo || r.imageData || r.notes || r.paidDate) {
+          items.push({
+            targetType: 'expense',
+            id: e.id,
+            monthId: m.id,
+            badge: m.label,
+            title: e.name || 'Expense',
+            amount: Number(e.amount) || 0,
+            paidDate: r.paidDate || '',
+            paidTime: r.paidTime || '',
+            channel: r.channel || 'GCash InstaPay',
+            refNo: r.refNo || '',
+            imageData: r.imageData || '',
+            imgKb: r.imageData ? Math.max(1, Math.round((r.imageData.length * 3) / 4 / 1024)) : 0,
+          });
+        }
+      });
+    });
+
+    return items.sort((a, b) => String(b.paidDate || '').localeCompare(String(a.paidDate || '')));
+  }
+
+  function openLightbox(imgSrc, titleText) {
+    let lb = document.getElementById('masa-receipt-lightbox');
+    if (!lb) {
+      lb = document.createElement('div');
+      lb.id = 'masa-receipt-lightbox';
+      lb.className = 'hidden fixed inset-0 z-[95] bg-black/95 flex flex-col items-center justify-center p-4 gap-3';
+      lb.innerHTML = `
+        <div class="w-full max-w-lg flex items-center justify-between text-xs">
+          <span id="masa-lb-title" class="font-tour uppercase tracking-wider text-slime truncate">Receipt Preview</span>
+          <button type="button" id="masa-lb-close" class="px-3 py-1 rounded-lg bg-obsidian border border-slime/35 text-stark font-semibold">Close &times;</button>
+        </div>
+        <img id="masa-lb-img" src="" alt="Full Receipt" class="max-h-[82vh] max-w-full rounded-xl border border-slime/30 object-contain" />
+      `;
+      document.body.appendChild(lb);
+      lb.addEventListener('click', (e) => {
+        if (e.target === lb || e.target.closest('#masa-lb-close')) lb.classList.add('hidden');
+      });
+    }
+    const imgEl = document.getElementById('masa-lb-img');
+    const titleEl = document.getElementById('masa-lb-title');
+    if (imgEl) imgEl.src = imgSrc;
+    if (titleEl) titleEl.textContent = titleText || 'Receipt Proof';
+    lb.classList.remove('hidden');
+  }
+
+  function renderReceiptGalleryList() {
+    updateVaultStorageMeters();
+    const grid = document.getElementById('masa-gallery-grid');
+    if (!grid) return;
+
+    const all = collectAllReceipts();
+    const q = galleryQuery.trim().toLowerCase();
+    const filtered = all.filter((item) => {
+      if (galleryFilter === 'expenses' && item.targetType !== 'expense') return false;
+      if (galleryFilter === 'sil' && item.targetType !== 'sil') return false;
+      if (galleryFilter === 'photo' && !item.imageData) return false;
+      if (galleryFilter === 'missing-ref' && item.refNo) return false;
+      if (q) {
+        const hay = `${item.title} ${item.badge} ${item.refNo} ${item.paidDate} ${item.channel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = document.getElementById('masa-gallery-count');
+    if (countEl) countEl.textContent = `${filtered.length} of ${all.length} receipt${all.length === 1 ? '' : 's'}`;
+
+    if (!filtered.length) {
+      grid.innerHTML =
+        '<div class="col-span-full py-10 text-center text-xs text-ash">No matching receipts found. Upload a GCash screenshot on any Paid bill or Sister-in-Law payback to see it here.</div>';
+      return;
+    }
+
+    const esc = (s) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const peso = (n) => '₱' + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-PH');
+
+    grid.innerHTML = filtered
+      .map((it) => {
+        const dateLabel = it.paidDate ? formatDayBadge(it.paidDate, it.paidTime) : 'No date';
+        const thumbHtml = it.imageData
+          ? `<button type="button" data-gal-zoom="${esc(it.targetType)}|${esc(it.id)}" class="w-full h-36 bg-black rounded-lg overflow-hidden border border-slime/20 flex items-center justify-center relative group cursor-pointer">
+               <img src="${it.imageData}" alt="${esc(it.title)}" class="max-h-36 w-auto object-contain" loading="lazy" />
+               <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-slime/35 text-[9px] font-mono text-slime">${it.imgKb} KB · 🔍</span>
+             </button>`
+          : `<div class="w-full h-20 rounded-lg bg-obsidian border border-dashed border-slime/15 flex items-center justify-center text-[11px] text-ash">Text-only receipt (no photo)</div>`;
+
+        return `
+          <div class="rounded-xl bg-void border border-slime/20 p-3 flex flex-col justify-between gap-2.5">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="px-2 py-0.5 rounded text-[9px] font-tour uppercase tracking-wider ${
+                  it.targetType === 'sil'
+                    ? 'bg-slime/15 border border-slime/35 text-slime'
+                    : 'bg-surface border border-slime/20 text-ash'
+                }">${esc(it.badge)}</span>
+                <span class="text-xs font-bold tabular-nums text-stark">${peso(it.amount)}</span>
+              </div>
+              ${thumbHtml}
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-stark truncate">${esc(it.title)}</div>
+                <div class="text-[10px] text-ash mt-0.5">${esc(dateLabel)} &bull; ${esc(it.channel)}</div>
+                <div class="mt-1 flex items-center justify-between gap-1.5">
+                  <span class="text-[10px] font-mono ${it.refNo ? 'text-slime' : 'text-acid'} truncate">
+                    ${it.refNo ? `Ref #${esc(it.refNo)}` : 'Missing Ref #'}
+                  </span>
+                  ${
+                    it.refNo
+                      ? `<button type="button" data-gal-copy="${esc(it.refNo)}" class="px-1.5 py-0.5 rounded bg-surface hover:bg-slime/15 border border-slime/25 text-[9px] font-semibold text-slime shrink-0">Copy</button>`
+                      : ''
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slime/10 flex items-center justify-between gap-2">
+              <button type="button" data-gal-open="${esc(it.targetType)}|${esc(it.id)}|${esc(it.monthId || '')}"
+                class="flex-1 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/35 text-[11px] font-semibold text-slime transition">
+                Open Vault
+              </button>
+              ${
+                it.imageData
+                  ? `<button type="button" data-gal-delimg="${esc(it.targetType)}|${esc(it.id)}|${esc(it.monthId || '')}"
+                       title="Remove screenshot only to free Firestore space (keeps Ref # & Date)"
+                       class="px-2.5 py-1.5 rounded-lg bg-obsidian hover:bg-acid/15 border border-acid/30 text-[11px] font-medium text-acid transition">
+                       Free ${it.imgKb}KB
+                     </button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openReceiptGalleryModal() {
+    ensureReceiptGalleryModal();
+    renderReceiptGalleryList();
+    document.getElementById('modal-masa-gallery')?.classList.remove('hidden');
+  }
+
+  function ensureReceiptGalleryModal() {
+    if (document.getElementById('modal-masa-gallery')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'modal-masa-gallery';
+    modal.className = 'hidden fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-3 sm:p-4';
+    modal.innerHTML = `
+      <div class="w-full max-w-3xl rounded-xl bg-obsidian border border-slime/35 p-4 sm:p-6 space-y-4 shadow-2xl max-h-[92vh] flex flex-col">
+        <div class="flex items-start justify-between gap-2 border-b border-slime/15 pb-3 shrink-0">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-[10px] font-tour uppercase tracking-widest text-slime">
+              <span>🧾</span>
+              <span>Unified Receipt Gallery &amp; Cloud Meter</span>
+            </div>
+            <h3 class="font-tour text-lg uppercase tracking-wider text-stark mt-0.5">All Stored Proofs</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-gal-scan-all" class="px-2.5 py-1.5 rounded-lg bg-slime/15 hover:bg-slime/25 border border-slime/40 text-[11px] font-bold text-slime transition">⚡ Scan Missing</button>
+            <button type="button" id="btn-gal-close" class="text-ash hover:text-stark text-2xl leading-none px-1">&times;</button>
+          </div>
+        </div>
+
+        <!-- Live Cloud Storage Meter -->
+        <div class="rounded-xl bg-void border border-slime/20 p-3 space-y-1.5 shrink-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-tour uppercase tracking-widest text-ash">Cloud Vault Storage</span>
+            <span data-masa-storage-text class="text-[11px] font-bold tabular-nums text-slime">0 KB / 880 KB</span>
+          </div>
+          <div class="w-full h-2 bg-obsidian border border-slime/15 rounded-full overflow-hidden">
+            <div data-masa-storage-bar class="h-full bg-slime transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div data-masa-storage-sub class="text-[10px] text-ash">0 receipt photos</div>
+        </div>
+
+        <!-- Filter Pills + Search -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
+          <div id="masa-gal-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <button type="button" data-gal-filter="all" class="px-2.5 py-1 rounded-full bg-slime text-void text-[11px] font-bold whitespace-nowrap">All</button>
+            <button type="button" data-gal-filter="expenses" class="px-2.5 py-1 rounded-full bg-void border border-slime/20 text-ash text-[11px] font-medium whitespace-nowrap">Expenses</button>
+            <button type="button" data-gal-filter="sil" class="px-2.5 py-1 rounded-full bg-void border border-slime/20 text-ash text-[11px] font-medium whitespace-nowrap">Sister-in-Law</button>
+            <button type="button" data-gal-filter="photo" class="px-2.5 py-1 rounded-full bg-void border border-slime/20 text-ash text-[11px] font-medium whitespace-nowrap">With Photo</button>
+            <button type="button" data-gal-filter="missing-ref" class="px-2.5 py-1 rounded-full bg-void border border-acid/30 text-acid text-[11px] font-medium whitespace-nowrap">Missing Ref #</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="masa-gal-search" type="text" placeholder="Search Ref #, bill, date..." class="w-full sm:w-52 px-3 py-1.5 rounded-lg bg-void border border-slime/20 text-xs text-stark placeholder-ash focus:outline-none focus:border-slime" />
+            <span id="masa-gallery-count" class="text-[10px] text-ash whitespace-nowrap tabular-nums"></span>
+          </div>
+        </div>
+
+        <!-- Scrollable Receipt Grid -->
+        <div id="masa-gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 overflow-y-auto pr-1 flex-1"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeGal = () => modal.classList.add('hidden');
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('#btn-gal-close')) closeGal();
+    });
+
+    document.getElementById('btn-gal-scan-all')?.addEventListener('click', async () => {
+      await runBulkProofScan();
+      renderReceiptGalleryList();
+    });
+
+    document.getElementById('masa-gal-filters')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-gal-filter]');
+      if (!btn) return;
+      galleryFilter = btn.getAttribute('data-gal-filter');
+      document.querySelectorAll('#masa-gal-filters [data-gal-filter]').forEach((b) => {
+        const active = b.getAttribute('data-gal-filter') === galleryFilter;
+        b.className = active
+          ? 'px-2.5 py-1 rounded-full bg-slime text-void text-[11px] font-bold whitespace-nowrap'
+          : 'px-2.5 py-1 rounded-full bg-void border border-slime/20 text-ash hover:text-stark text-[11px] font-medium whitespace-nowrap';
+      });
+      renderReceiptGalleryList();
+    });
+
+    document.getElementById('masa-gal-search')?.addEventListener('input', (e) => {
+      galleryQuery = e.target.value || '';
+      renderReceiptGalleryList();
+    });
+
+    document.getElementById('masa-gallery-grid')?.addEventListener('click', (e) => {
+      const copyRef = e.target.closest('[data-gal-copy]')?.getAttribute('data-gal-copy');
+      if (copyRef) {
+        const ta = document.createElement('textarea');
+        ta.value = copyRef;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          window.__masaVaultApi?.toast(`Copied Ref # ${copyRef}!`);
+        } catch (_) {}
+        document.body.removeChild(ta);
+        return;
+      }
+
+      const zoomKey = e.target.closest('[data-gal-zoom]')?.getAttribute('data-gal-zoom');
+      if (zoomKey) {
+        const [tType, id] = zoomKey.split('|');
+        const found = collectAllReceipts().find((x) => x.targetType === tType && x.id === id);
+        if (found?.imageData) openLightbox(found.imageData, `${found.title} (${found.badge})`);
+        return;
+      }
+
+      const openKey = e.target.closest('[data-gal-open]')?.getAttribute('data-gal-open');
+      if (openKey) {
+        const [tType, id, monthId] = openKey.split('|');
+        closeGal();
+        if (tType === 'sil') {
+          if (window.innerWidth < 768) setMobileTab('payback', false);
+          setTimeout(() => {
+            document.querySelector(`#sil-history-list [data-open-sil-receipt="${CSS.escape(id)}"]`)?.click();
+          }, 50);
+        } else {
+          if (window.innerWidth < 768) setMobileTab('ledger', false);
+          const st = window.__masaVaultApi?.getState();
+          if (monthId && st && st.activeMonth !== monthId) {
+            document.querySelector(`#month-tabs [data-select-month="${CSS.escape(monthId)}"]`)?.click();
+          }
+          // Reset any active filters if the button isn't currently visible
+          setTimeout(() => {
+            let btn = document.querySelector(`#expense-tbody [data-open-receipt="${CSS.escape(id)}"]`);
+            if (!btn) {
+              const cat = document.getElementById('filter-category');
+              const stat = document.getElementById('filter-status');
+              const srch = document.getElementById('search-input');
+              if (cat) cat.value = 'all';
+              if (stat) stat.value = 'all';
+              if (srch) srch.value = '';
+              cat?.dispatchEvent(new Event('change'));
+              btn = document.querySelector(`#expense-tbody [data-open-receipt="${CSS.escape(id)}"]`);
+            }
+            btn?.click();
+          }, 60);
+        }
+        return;
+      }
+
+      const delKey = e.target.closest('[data-gal-delimg]')?.getAttribute('data-gal-delimg');
+      if (delKey) {
+        const [tType, id, monthId] = delKey.split('|');
+        const api = window.__masaVaultApi;
+        if (!api) return;
+        const st = api.getState();
+        const prevMonth = st?.activeMonth;
+        if (tType === 'expense' && monthId && prevMonth !== monthId) {
+          document.querySelector(`#month-tabs [data-select-month="${CSS.escape(monthId)}"]`)?.click();
+        }
+        setTimeout(() => {
+          api.updateReceiptFields(tType, id, { imageData: '' }, 'Freed receipt photo space (kept Ref # & Date)');
+          if (tType === 'expense' && monthId && prevMonth && prevMonth !== monthId) {
+            document.querySelector(`#month-tabs [data-select-month="${CSS.escape(prevMonth)}"]`)?.click();
+          }
+          setTimeout(renderReceiptGalleryList, 40);
+          api.toast('Removed photo to free Firestore space (Ref # & Date kept)!');
+        }, 40);
+      }
+    });
+  }
+
+  function setupGalleryAndStorageMeterUI() {
+    ensureReceiptGalleryModal();
+
+    // 1. Add compact "🧾 Gallery" button to the top utility bar (useful on desktop & mobile)
+    const lockBtn = document.getElementById('btn-header-lock');
+    if (lockBtn && !document.getElementById('btn-header-gallery')) {
+      const galBtn = document.createElement('button');
+      galBtn.id = 'btn-header-gallery';
+      galBtn.type = 'button';
+      galBtn.className =
+        'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-slime/25 hover:border-slime text-stark text-xs font-medium transition';
+      galBtn.innerHTML = '<span>🧾</span><span>Receipt Gallery</span>';
+      lockBtn.insertAdjacentElement('beforebegin', galBtn);
+      galBtn.addEventListener('click', openReceiptGalleryModal);
+    }
+
+    // 2. Add Live Cloud Storage Meter inside #modal-vault right above Recent Sync Log
+    const actList = document.getElementById('modal-activity-list');
+    const actCard = actList?.closest('.rounded-xl');
+    if (actCard && !document.getElementById('masa-vault-storage-card')) {
+      const card = document.createElement('div');
+      card.id = 'masa-vault-storage-card';
+      card.className = 'rounded-xl bg-void border border-slime/20 p-4 space-y-2';
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-tour uppercase tracking-widest text-slime">Cloud Vault Storage Meter</span>
+          <span data-masa-storage-text class="text-[11px] font-bold tabular-nums text-slime">0 KB / 880 KB</span>
+        </div>
+        <div class="w-full h-2 bg-obsidian border border-slime/15 rounded-full overflow-hidden">
+          <div data-masa-storage-bar class="h-full bg-slime transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <span data-masa-storage-sub class="text-[10px] text-ash">0 receipt photos</span>
+          <button type="button" id="btn-vault-open-gallery" class="text-[11px] font-semibold text-slime hover:underline">Manage in Receipt Gallery &rarr;</button>
+        </div>
+      `;
+      actCard.parentElement.insertBefore(card, actCard);
+      document.getElementById('btn-vault-open-gallery')?.addEventListener('click', () => {
+        document.getElementById('modal-vault')?.classList.add('hidden');
+        openReceiptGalleryModal();
+      });
+    }
+
+    // Refresh meter whenever Vault Settings modal opens
+    const vaultModal = document.getElementById('modal-vault');
+    if (vaultModal && !vaultModal.dataset.masaMeterObserved) {
+      vaultModal.dataset.masaMeterObserved = '1';
+      new MutationObserver(() => {
+        if (!vaultModal.classList.contains('hidden')) {
+          updateVaultStorageMeters();
+          refreshBiometricUI();
+        }
+      }).observe(vaultModal, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. RENT-BUFFER ONE-TAP SWEEP (+₱5,000 -> SISTER-IN-LAW PAYBACK)
+  // -------------------------------------------------------------------------
+  function updateRentBufferSweepButton() {
+    const pill = document.getElementById('sil-rent-buffer-pill');
+    const st = window.__masaVaultApi?.getState();
+    if (!pill || !st) return;
+
+    let btn = document.getElementById('btn-masa-sweep-buffer');
+    const activeM = (st.months || []).find((m) => m.id === st.activeMonth);
+    if (!activeM) return;
+
+    let bufferAmt = 0;
+    (activeM.expenses || []).forEach((e) => {
+      const req = e.dadRequestAmount !== undefined ? Number(e.dadRequestAmount) || 0 : Number(e.amount) || 0;
+      const act = Number(e.amount) || 0;
+      if (req > act) bufferAmt += req - act;
+    });
+
+    if (bufferAmt <= 0 || pill.classList.contains('hidden')) {
+      btn?.classList.add('hidden');
+      return;
+    }
+
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'btn-masa-sweep-buffer';
+      btn.type = 'button';
+      pill.insertAdjacentElement('afterend', btn);
+
+      btn.addEventListener('click', () => {
+        const curSt = window.__masaVaultApi?.getState();
+        const curM = (curSt?.months || []).find((m) => m.id === curSt.activeMonth);
+        if (!curM) return;
+        let amt = 0;
+        (curM.expenses || []).forEach((e) => {
+          const req = e.dadRequestAmount !== undefined ? Number(e.dadRequestAmount) || 0 : Number(e.amount) || 0;
+          const act = Number(e.amount) || 0;
+          if (req > act) amt += req - act;
+        });
+        if (amt <= 0) return;
+
+        const sweepNote = `${curM.label} Rent Buffer Sweep`;
+        const alreadySwept = (curSt.sisterInLaw?.payments || []).some(
+          (p) => String(p.note || '').toLowerCase() === sweepNote.toLowerCase()
+        );
+        if (alreadySwept) {
+          window.__masaVaultApi?.toast(`${curM.label} Rent buffer is already swept to Payback ✓`);
+          return;
+        }
+
+        const form = document.getElementById('form-sil-payback');
+        const amtInp = document.getElementById('sil-amount');
+        const dateInp = document.getElementById('sil-date');
+        const noteInp = document.getElementById('sil-note');
+        const refInp = document.getElementById('sil-inline-ref');
+        if (!form || !amtInp || !dateInp || !noteInp) return;
+
+        amtInp.value = String(amt);
+        dateInp.value = new Date().toISOString().slice(0, 10);
+        noteInp.value = sweepNote;
+        if (refInp) refInp.value = '';
+        form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        setTimeout(updateRentBufferSweepButton, 80);
+      });
+    }
+
+    const sweepNote = `${activeM.label} Rent Buffer Sweep`;
+    const alreadySwept = (st.sisterInLaw?.payments || []).some(
+      (p) => String(p.note || '').toLowerCase() === sweepNote.toLowerCase()
+    );
+
+    btn.classList.remove('hidden');
+    if (alreadySwept) {
+      btn.textContent = '✓ Buffer Swept';
+      btn.className =
+        'px-2.5 py-0.5 rounded-full bg-surface border border-slime/30 text-[10px] font-semibold text-slime/80 transition cursor-default';
+    } else {
+      btn.textContent = `⚡ Sweep +₱${bufferAmt.toLocaleString('en-PH')} → Payback`;
+      btn.className =
+        'px-2.5 py-0.5 rounded-full bg-slime hover:bg-slimeMid text-void text-[10px] font-bold transition slime-glow-sm cursor-pointer';
+    }
+  }
+
+  function setupRentBufferSweepObserver() {
+    updateRentBufferSweepButton();
+    const silList = document.getElementById('sil-history-list');
+    if (silList && !silList.dataset.masaSweepObserved) {
+      silList.dataset.masaSweepObserved = '1';
+      new MutationObserver(() => {
+        updateRentBufferSweepButton();
+        updateVaultStorageMeters();
+      }).observe(silList, { childList: true });
+    }
+    const pill = document.getElementById('sil-rent-buffer-pill');
+    if (pill && !pill.dataset.masaSweepObserved) {
+      pill.dataset.masaSweepObserved = '1';
+      new MutationObserver(updateRentBufferSweepButton).observe(pill, {
+        attributes: true,
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. 1-TAP PHONE CALENDAR BILL REMINDERS (.ICS EXPORT)
+  // -------------------------------------------------------------------------
+  function exportBillRemindersIcs() {
+    const api = window.__masaVaultApi;
+    const st = api?.getState();
+    const m = (st?.months || []).find((x) => x.id === st.activeMonth);
+    if (!m) return;
+
+    const dueBills = (m.expenses || []).filter((e) => Number(e.dueDay) >= 1 && Number(e.dueDay) <= 31);
+    if (!dueBills.length) {
+      api?.toast(`No bills with a Due Day in ${m.label} yet — tap "+ Due Day" on a bill first.`);
+      return;
+    }
+
+    const [yrStr, moStr] = String(m.id).split('-');
+    const year = Number(yrStr) || new Date().getFullYear();
+    const monthNum = Number(moStr) || new Date().getMonth() + 1;
+    const maxDay = new Date(year, monthNum, 0).getDate();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+
+    const escapeIcs = (s) =>
+      String(s || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\n/g, '\\n');
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//MASA PH Student Budget Vault//Bill Reminders//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+    ];
+
+    dueBills.forEach((b) => {
+      const day = Math.min(Math.max(1, Number(b.dueDay)), maxDay);
+      const dtStart = `${year}${pad2(monthNum)}${pad2(day)}T090000`;
+      const dtEnd = `${year}${pad2(monthNum)}${pad2(day)}T093000`;
+      const amtStr = '₱' + Math.round(Number(b.amount) || 0).toLocaleString('en-PH');
+      const desc = `${b.category}${b.dueLabel ? ' — ' + b.dueLabel : ''} (${amtStr})`;
+
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:masa-${m.id}-${b.id}@masavault.app`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${dtStart}`,
+        `DTEND:${dtEnd}`,
+        `SUMMARY:${escapeIcs(`MASA Bill Due: ${b.name} (${amtStr})`)}`,
+        `DESCRIPTION:${escapeIcs(desc)}`
+      );
+      if (b.recurring) {
+        lines.push('RRULE:FREQ=MONTHLY');
+      }
+      lines.push(
+        'BEGIN:VALARM',
+        'TRIGGER:-P1D',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcs(`Tomorrow: ${b.name} (${amtStr})`)}`,
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'TRIGGER:PT0M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcs(`Due Today: ${b.name} (${amtStr})`)}`,
+        'END:VALARM',
+        'END:VEVENT'
+      );
+    });
+
+    lines.push('END:VCALENDAR');
+    const icsContent = lines.join('\r\n');
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `masa-bill-alarms-${m.id}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    api?.toast(`Exported ${dueBills.length} bill alarm${dueBills.length === 1 ? '' : 's'} — tap file to add to Phone Calendar!`);
+  }
+
+  function setupCalendarAlarmButton() {
+    const clearBtn = document.getElementById('btn-clear-timeline-day');
+    if (!clearBtn || document.getElementById('btn-masa-export-ics')) return;
+    const btn = document.createElement('button');
+    btn.id = 'btn-masa-export-ics';
+    btn.type = 'button';
+    btn.title = 'Export recurring due-date alarms to your phone Calendar (.ics)';
+    btn.className =
+      'px-2.5 py-1 rounded-lg bg-void hover:bg-surface border border-slime/30 hover:border-slime text-[11px] font-semibold text-slime transition whitespace-nowrap';
+    btn.textContent = '📅 Calendar Alarms';
+    clearBtn.insertAdjacentElement('beforebegin', btn);
+    btn.addEventListener('click', exportBillRemindersIcs);
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. VISUAL "SEND TO DADDY" SUMMARY CARD (SHAREABLE PNG IMAGE)
+  // -------------------------------------------------------------------------
+  async function generateAndShareDaddyCard() {
+    const api = window.__masaVaultApi;
+    const st = api?.getState();
+    if (!st) return;
+
+    const sortedMonths = [...(st.months || [])].sort((a, b) => a.id.localeCompare(b.id));
+    let runningCarry = 0;
+    let info = null;
+
+    sortedMonths.forEach((m) => {
+      const carryIn = st.carryoverEnabled ? runningCarry : 0;
+      const transfers = (m.transfers || []).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const funds = carryIn + transfers;
+      let totalActual = 0;
+      let immPending = 0;
+      let schPending = 0;
+      const immItems = [];
+      const schItems = [];
+
+      (m.expenses || []).forEach((e) => {
+        const amt = Number(e.amount) || 0;
+        const dadReq = e.dadRequestAmount !== undefined ? Number(e.dadRequestAmount) || 0 : amt;
+        totalActual += amt;
+        if (e.status !== 'paid') {
+          if (e.scheduled) {
+            schPending += dadReq;
+            schItems.push({ ...e, dadReq });
+          } else {
+            immPending += dadReq;
+            immItems.push({ ...e, dadReq });
+          }
+        }
+      });
+
+      const fullPending = immPending + schPending;
+      const remNeeded = Math.max(0, fullPending - funds);
+      const bal = funds - totalActual;
+      if (m.id === st.activeMonth) {
+        info = { m, carryIn, transfers, funds, immPending, schPending, fullPending, remNeeded, immItems, schItems };
+      }
+      runningCarry = bal;
+    });
+
+    if (!info) return;
+    if (!info.immItems.length && !info.schItems.length) {
+      api?.toast(`No pending items left in ${info.m.label}!`);
+      return;
+    }
+
+    const peso = (n) => {
+      const num = Math.round(Number(n) || 0);
+      return num < 0 ? `-₱${Math.abs(num).toLocaleString('en-PH')}` : `₱${num.toLocaleString('en-PH')}`;
+    };
+    const ord = (d) => {
+      const n = Number(d);
+      if (n >= 11 && n <= 13) return `${n}th`;
+      return n % 10 === 1 ? `${n}st` : n % 10 === 2 ? `${n}nd` : n % 10 === 3 ? `${n}rd` : `${n}th`;
+    };
+
+    const W = 1080;
+    const rowH = 54;
+    const headerH = 210;
+    const immH = info.immItems.length ? 56 + info.immItems.length * rowH : 0;
+    const schH = info.schItems.length ? 68 + info.schItems.length * rowH : 0;
+    const footerH = 290;
+    const H = headerH + immH + schH + footerH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Background + emerald top glow
+    ctx.fillStyle = '#040504';
+    ctx.fillRect(0, 0, W, H);
+    const rad = ctx.createRadialGradient(W / 2, 0, 20, W / 2, 0, 620);
+    rad.addColorStop(0, 'rgba(57, 255, 20, 0.22)');
+    rad.addColorStop(1, 'rgba(4, 5, 4, 0)');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, W, 520);
+
+    // Outer neon border frame
+    ctx.strokeStyle = 'rgba(57, 255, 20, 0.42)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(26, 26, W - 52, H - 52, 28);
+    ctx.stroke();
+
+    // Header
+    ctx.fillStyle = '#39FF14';
+    ctx.font = '700 24px Inter, sans-serif';
+    ctx.fillText('MASA // PH STUDENT BUDGET VAULT', 68, 92);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 48px Oswald, Impact, sans-serif';
+    ctx.fillText(`BUDGET REQUEST — ${info.m.label.toUpperCase()}`, 68, 152);
+
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = '500 22px Inter, sans-serif';
+    ctx.fillText(`Generated ${new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`, 68, 188);
+
+    ctx.strokeStyle = 'rgba(57, 255, 20, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(68, 208);
+    ctx.lineTo(W - 68, 208);
+    ctx.stroke();
+
+    let y = 248;
+
+    const drawSection = (label, color, list) => {
+      ctx.fillStyle = color;
+      ctx.font = '700 20px Inter, sans-serif';
+      ctx.fillText(label, 68, y);
+      y += 24;
+
+      list.forEach((item, idx) => {
+        if (idx % 2 === 0) {
+          ctx.fillStyle = 'rgba(17, 22, 17, 0.9)';
+          ctx.beginPath();
+          ctx.roundRect(58, y, W - 116, rowH - 8, 10);
+          ctx.fill();
+        }
+        const dueStr = item.dueDay ? ` (Due ${ord(item.dueDay)})` : item.dueNote ? ` (${item.dueNote})` : '';
+        let nameTxt = `${item.name}${dueStr}`;
+        if (nameTxt.length > 48) nameTxt = nameTxt.slice(0, 47) + '…';
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '500 24px Inter, sans-serif';
+        ctx.fillText(nameTxt, 78, y + 31);
+
+        ctx.fillStyle = color;
+        ctx.font = '700 25px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(peso(item.dadReq), W - 78, y + 31);
+        ctx.textAlign = 'left';
+        y += rowH;
+      });
+    };
+
+    if (info.immItems.length) {
+      drawSection('DUE NOW (PENDING)', '#FACC15', info.immItems);
+      y += 14;
+    }
+    if (info.schItems.length) {
+      drawSection('SCHEDULED LATER IN MONTH', '#39FF14', info.schItems);
+      y += 14;
+    }
+
+    // Summary Box
+    const boxY = y + 12;
+    const boxH = H - boxY - 62;
+    ctx.fillStyle = '#0B0E0B';
+    ctx.strokeStyle = 'rgba(57, 255, 20, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(58, boxY, W - 116, boxH, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    let sy = boxY + 46;
+    const drawSummaryLine = (lbl, val, valColor = '#FFFFFF', big = false) => {
+      ctx.fillStyle = big ? '#FFFFFF' : '#9CA3AF';
+      ctx.font = big ? '700 30px Oswald, Impact, sans-serif' : '500 22px Inter, sans-serif';
+      ctx.fillText(lbl, 86, sy);
+      ctx.fillStyle = valColor;
+      ctx.font = big ? '700 38px Inter, sans-serif' : '700 24px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(val, W - 86, sy);
+      ctx.textAlign = 'left';
+      sy += big ? 48 : 38;
+    };
+
+    drawSummaryLine('Total Due Now', peso(info.immPending), '#FACC15');
+    if (info.schPending > 0) {
+      drawSummaryLine('Full Month Pending Total', peso(info.fullPending), '#FFFFFF');
+    }
+    if (info.transfers > 0) {
+      drawSummaryLine('Already Received This Month', `-${peso(info.transfers)}`, '#39FF14');
+    }
+    if (st.carryoverEnabled && info.carryIn !== 0) {
+      drawSummaryLine('Carryover Adjustment', info.carryIn > 0 ? `+${peso(info.carryIn)}` : peso(info.carryIn), info.carryIn > 0 ? '#39FF14' : '#FACC15');
+    }
+
+    sy += 8;
+    drawSummaryLine('REMAINING BALANCE NEEDED', peso(info.remNeeded), '#39FF14', true);
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const filename = `masa-budget-request-${info.m.id}.png`;
+      const pngFile = new File([blob], filename, { type: 'image/png' });
+
+      if (navigator.canShare && navigator.canShare({ files: [pngFile] })) {
+        try {
+          await navigator.share({
+            files: [pngFile],
+            title: `Budget Request — ${info.m.label}`,
+            text: `Pending Budget Request for ${info.m.label}: ${peso(info.remNeeded)}`,
+          });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      api?.toast(`Saved ${filename} — ready to send to Daddy!`);
+    }, 'image/png');
+  }
+
+  function setupShareCardButton() {
+    const ledgerCopy = document.getElementById('btn-ledger-copy-pending');
+    if (ledgerCopy && !document.getElementById('btn-masa-share-card')) {
+      const btn = document.createElement('button');
+      btn.id = 'btn-masa-share-card';
+      btn.type = 'button';
+      btn.className =
+        'px-3 py-1.5 rounded-lg bg-void hover:bg-surface border border-slime/35 hover:border-slime text-xs font-semibold text-slime transition';
+      btn.textContent = '🖼️ Share Card';
+      ledgerCopy.insertAdjacentElement('afterend', btn);
+      btn.addEventListener('click', generateAndShareDaddyCard);
+    }
+  }
+
+
+  // -------------------------------------------------------------------------
+  // 11. MOBILE-ONLY APP LAYOUT POLISH (< 768px — DESKTOP 100% UNTOUCHED)
+  // -------------------------------------------------------------------------
+  function setupMobileLayoutPolish() {
+    // Tag specific containers cleanly so CSS targets only the intended blocks
+    const kpiFundsCard = document.getElementById('kpi-funds')?.closest('section');
+    if (kpiFundsCard) kpiFundsCard.classList.add('masa-mobile-kpi-grid');
+
+    const ppCarryIn = document.getElementById('pp-carryover-in')?.closest('.grid');
+    if (ppCarryIn) ppCarryIn.classList.add('masa-mobile-pp-grid');
+
+    const ledgerSection = document.getElementById('ledger-title')?.closest('section');
+    if (ledgerSection) ledgerSection.classList.add('masa-mobile-ledger');
+
+    const ledgerBtnWrap = document.getElementById('btn-mark-all-paid')?.parentElement;
+    if (ledgerBtnWrap) ledgerBtnWrap.classList.add('masa-mobile-ledger-actions');
+
+    const filterSelectWrap = document.getElementById('filter-category')?.parentElement;
+    if (filterSelectWrap) filterSelectWrap.classList.add('masa-mobile-filter-selects');
+
+    const headerActionWrap = document.getElementById('btn-header-add-expense')?.parentElement;
+    if (headerActionWrap) headerActionWrap.classList.add('masa-mobile-header-actions');
+
+    const headerInner = document.querySelector('#app-header > .relative.z-10');
+    if (headerInner) headerInner.classList.add('masa-mobile-header-inner');
+
+    const silBtnWrap = document.getElementById('btn-toggle-sil-form')?.parentElement;
+    if (silBtnWrap) silBtnWrap.classList.add('masa-mobile-sil-actions');
+
+    const styleEl = document.getElementById('masa-updates-styles');
+    if (styleEl && !styleEl.textContent.includes('masa-mobile-ledger')) {
+      styleEl.textContent += `
+        @media (max-width: 767px) {
+          /* 1. Compact Native App Header & Horizontal Swipeable Action Strip */
+          .masa-mobile-header-inner {
+            padding-top: 3.15rem !important;
+            padding-bottom: 1rem !important;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+          }
+          .masa-mobile-header-inner > div:first-child {
+            width: 142px !important;
+          }
+          .masa-mobile-header-actions {
+            width: 100% !important;
+            flex-wrap: nowrap !important;
+            justify-content: flex-start !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
+            padding: 2px 2px 4px 2px;
+            scrollbar-width: none;
+          }
+          .masa-mobile-header-actions::-webkit-scrollbar {
+            display: none;
+          }
+          .masa-mobile-header-actions > button {
+            flex: 0 0 auto !important;
+            white-space: nowrap !important;
+          }
+
+          /* 2. Tighter Mobile Page Spacing */
+          #app-main {
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            padding-top: 0.85rem !important;
+            padding-bottom: 1rem !important;
+          }
+          #app-main > section.masa-card {
+            padding: 0.875rem !important;
+          }
+          .masa-mobile-ledger {
+            padding: 0 !important;
+          }
+          .masa-mobile-ledger > div:first-child {
+            padding: 0.875rem !important;
+          }
+
+          /* 3. 2x2 Compact KPI Cards & Partial Payment Stat Pills */
+          .masa-mobile-kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 0.625rem !important;
+          }
+          .masa-mobile-kpi-grid > .masa-card {
+            padding: 0.75rem !important;
+          }
+          .masa-mobile-kpi-grid .text-2xl {
+            font-size: 1.25rem !important;
+            line-height: 1.65rem !important;
+            margin-top: 0.35rem !important;
+          }
+          .masa-mobile-pp-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 0.5rem !important;
+          }
+          .masa-mobile-pp-grid > div {
+            padding: 0.65rem !important;
+          }
+
+          /* 4. Ledger Filters (Full-Width 2-Col Selects) & 2x2 Action Buttons */
+          .masa-mobile-filter-selects {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 0.5rem !important;
+            width: 100% !important;
+          }
+          .masa-mobile-filter-selects select {
+            width: 100% !important;
+            min-width: 0 !important;
+            min-height: 38px !important;
+          }
+          #search-input {
+            min-height: 38px !important;
+          }
+          .masa-mobile-ledger-actions {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 0.5rem !important;
+            width: 100% !important;
+          }
+          .masa-mobile-ledger-actions > button {
+            width: 100% !important;
+            justify-content: center !important;
+            text-align: center !important;
+            padding-top: 0.5rem !important;
+            padding-bottom: 0.5rem !important;
+          }
+          .masa-mobile-sil-actions {
+            width: 100% !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 0.45rem !important;
+          }
+          .masa-mobile-sil-actions > button {
+            flex: 1 1 auto !important;
+            text-align: center !important;
+            justify-content: center !important;
+          }
+
+          /* 5. Expense Ledger Table -> Zero-Horizontal-Scroll Native Bill Cards */
+          .masa-mobile-ledger .overflow-x-auto {
+            overflow-x: visible !important;
+            padding: 0.625rem 0.75rem 0.875rem !important;
+          }
+          .masa-mobile-ledger table,
+          .masa-mobile-ledger tbody {
+            display: block !important;
+            width: 100% !important;
+          }
+          .masa-mobile-ledger thead {
+            display: none !important;
+          }
+          .masa-mobile-ledger #expense-tbody {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 0.625rem !important;
+            border: 0 !important;
+          }
+          .masa-mobile-ledger #expense-tbody > tr {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) auto !important;
+            column-gap: 0.65rem !important;
+            row-gap: 0.45rem !important;
+            align-items: start !important;
+            padding: 0.85rem !important;
+            border-radius: 0.85rem !important;
+            background-color: #040504 !important;
+            border: 1px solid rgba(57, 255, 20, 0.18) !important;
+          }
+          .masa-mobile-ledger #expense-tbody > tr > td {
+            display: block !important;
+            padding: 0 !important;
+            border: 0 !important;
+          }
+          /* Empty-state row stays centered across full card */
+          .masa-mobile-ledger #expense-tbody > tr > td[colspan] {
+            grid-column: 1 / -1 !important;
+            text-align: center !important;
+            padding: 1.25rem 0.5rem !important;
+          }
+          /* Cell 1 (Top-Left): Name, Due Countdown, Dad Req, Payment Note */
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(1) {
+            grid-column: 1 !important;
+            grid-row: 1 !important;
+            min-width: 0 !important;
+          }
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(1) > .font-medium {
+            font-size: 0.9rem !important;
+            line-height: 1.3 !important;
+            font-weight: 600 !important;
+          }
+          /* Cell 4 (Top-Right): Bold Peso Amount immediately visible */
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(4) {
+            grid-column: 2 !important;
+            grid-row: 1 !important;
+            text-align: right !important;
+            font-size: 0.98rem !important;
+            line-height: 1.3 !important;
+            white-space: nowrap !important;
+            padding-top: 1px !important;
+          }
+          /* Cell 2 (Middle): Category chip + full-width subtle divider above action row */
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(2) {
+            grid-column: 1 / -1 !important;
+            grid-row: 2 !important;
+            padding-bottom: 0.5rem !important;
+            border-bottom: 1px solid rgba(57, 255, 20, 0.12) !important;
+          }
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(2) > span {
+            font-size: 10px !important;
+            padding: 2px 8px !important;
+          }
+          /* Bottom Action Row: Status + Receipt (Left) & Delete (Right) */
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(3) {
+            grid-column: 1 !important;
+            grid-row: 3 !important;
+            padding-top: 0.25rem !important;
+            align-self: center !important;
+          }
+          .masa-mobile-ledger #expense-tbody > tr > td:nth-child(5) {
+            grid-column: 2 !important;
+            grid-row: 3 !important;
+            padding-top: 0.25rem !important;
+            justify-self: end !important;
+            align-self: center !important;
+          }
+
+          /* 6. Keep Toasts & Shared-Receipt Drawer Above Mobile Bottom Nav Bar */
+          #toast {
+            left: 0.75rem !important;
+            right: 0.75rem !important;
+            bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+            max-width: none !important;
+          }
+          #masa-shared-drawer {
+            bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+          }
+        }
+      `;
+    }
+  }
+
+
+  // -------------------------------------------------------------------------
+  // 12. AUTO-CONNECT ON PLAIN URL + URL-ENCODED #sync= LINK REPAIR
+  // -------------------------------------------------------------------------
+  const CLOUD_CONFIG_STORAGE_KEY = 'masa_ph_cloud_config_v1';
+  const MANUAL_DISCONNECT_KEY = 'masa_manual_disconnect_v1';
+  const AUTO_CONN_RELOAD_KEY = 'masa_auto_conn_reload_v1';
+
+  const DEFAULT_CLOUD_ROOM = 'masa-personal-vault';
+  const DEFAULT_CLOUD_CONFIG = {
+    apiKey: 'AIzaSyDMEdZpWIq806f4kUMAa1QIRsIQ-svwROI',
+    authDomain: 'masa-budget.firebaseapp.com',
+    projectId: 'masa-budget',
+    storageBucket: 'masa-budget.firebasestorage.app',
+    messagingSenderId: '865011847244',
+    appId: '1:865011847244:web:d541d3d3e362e8bf6064e9',
+  };
+
+  function tryDecodeAnySyncHash() {
+    try {
+      const hash = window.location.hash || '';
+      const rawMatch = hash.match(/#sync=([^&]+)/);
+      if (!rawMatch || !rawMatch[1]) return null;
+      const cleanB64 = decodeURIComponent(rawMatch[1]).replace(/\s+/g, '');
+      const jsonStr = decodeURIComponent(escape(atob(cleanB64)));
+      const parsed = JSON.parse(jsonStr);
+      if (parsed && parsed.config && parsed.config.apiKey && parsed.config.projectId) {
+        const cleanRoom =
+          String(parsed.room || DEFAULT_CLOUD_ROOM).replace(/[^a-zA-Z0-9_-]/g, '') ||
+          DEFAULT_CLOUD_ROOM;
+        return { config: parsed.config, room: cleanRoom, cleanB64 };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // Runs synchronously at module evaluation so index.html's DOMContentLoaded init()
+  // picks up the saved cloud config on the very first load (pull-first, zero overwrite).
+  function seedDefaultCloudConfigSync() {
+    try {
+      const hashPayload = tryDecodeAnySyncHash();
+      if (hashPayload) {
+        localStorage.removeItem(MANUAL_DISCONNECT_KEY);
+        localStorage.setItem(
+          CLOUD_CONFIG_STORAGE_KEY,
+          JSON.stringify({ config: hashPayload.config, room: hashPayload.room })
+        );
+        if (window.location.hash !== '#sync=' + hashPayload.cleanB64) {
+          try {
+            history.replaceState(null, '', '#sync=' + hashPayload.cleanB64);
+          } catch (_) {}
+        }
+        return true;
+      }
+
+      if (localStorage.getItem(MANUAL_DISCONNECT_KEY) === '1') {
+        return false;
+      }
+
+      const existing = localStorage.getItem(CLOUD_CONFIG_STORAGE_KEY);
+      if (!existing && DEFAULT_CLOUD_CONFIG.apiKey && DEFAULT_CLOUD_CONFIG.projectId) {
+        localStorage.setItem(
+          CLOUD_CONFIG_STORAGE_KEY,
+          JSON.stringify({ config: DEFAULT_CLOUD_CONFIG, room: DEFAULT_CLOUD_ROOM })
+        );
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  // Seed immediately before DOMContentLoaded fires
+  seedDefaultCloudConfigSync();
+
+  function setupCloudAutoConnectHooks() {
+    // Respect intentional Disconnect inside Vault Settings
+    document.getElementById('btn-disconnect-cloud')?.addEventListener(
+      'click',
+      () => {
+        try {
+          localStorage.setItem(MANUAL_DISCONNECT_KEY, '1');
+          sessionStorage.removeItem(AUTO_CONN_RELOAD_KEY);
+        } catch (_) {}
+      },
+      true
+    );
+
+    // Clicking "Connect & Go Online" clears manual disconnect and auto-fills default config if left blank
+    document.getElementById('btn-connect-cloud')?.addEventListener(
+      'click',
+      () => {
+        try {
+          localStorage.removeItem(MANUAL_DISCONNECT_KEY);
+        } catch (_) {}
+        const cfgInput = document.getElementById('cloud-config-input');
+        const roomInput = document.getElementById('cloud-room-id');
+        if (cfgInput && !cfgInput.value.trim()) {
+          cfgInput.value = JSON.stringify(DEFAULT_CLOUD_CONFIG);
+        }
+        if (roomInput && !roomInput.value.trim()) {
+          roomInput.value = DEFAULT_CLOUD_ROOM;
+        }
+      },
+      true
+    );
+
+    // Fallback: if index.html's init() already ran before masa-updates.js loaded on a brand-new device,
+    // trigger a single clean reload so index.html boots straight into pull-first cloud sync.
+    setTimeout(() => {
+      try {
+        if (navigator.onLine === false) return;
+        if (localStorage.getItem(MANUAL_DISCONNECT_KEY) === '1') return;
+        if (!localStorage.getItem(CLOUD_CONFIG_STORAGE_KEY)) return;
+
+        const badgeTxt = (document.getElementById('cloud-sync-badge')?.textContent || '').trim();
+        const pillTxt = (document.getElementById('top-right-cloud-label')?.textContent || '').trim();
+        const stillLocalOnly =
+          pillTxt === 'OFFLINE' && (badgeTxt === 'Local Only' || badgeTxt === 'Not Connected');
+
+        if (stillLocalOnly && !sessionStorage.getItem(AUTO_CONN_RELOAD_KEY)) {
+          sessionStorage.setItem(AUTO_CONN_RELOAD_KEY, '1');
+          window.location.reload();
+        } else if (pillTxt !== 'OFFLINE') {
+          sessionStorage.removeItem(AUTO_CONN_RELOAD_KEY);
+        }
+      } catch (_) {}
+    }, 350);
+  }
+
+  // -------------------------------------------------------------------------
+  // BOOTSTRAP
+  // -------------------------------------------------------------------------
+  function initUpdates() {
+    injectStyles();
+    ensurePwaHeadTags();
+    registerServiceWorker();
+    setupCloudAutoConnectHooks();
+    ensureTopBarClean();
+    setupInstallButton();
+    setupStealthPrivacyMode();
+    setupReceiptOcrUI();
+    setupReceiptCaptureHooks();
+    setupGalleryAndStorageMeterUI();
+    setupBiometricQuickUnlock();
+    setupRentBufferSweepObserver();
+    setupCalendarAlarmButton();
+    setupShareCardButton();
+    setupMobileLayoutPolish();
+    setupMobileBottomNav();
+    checkIncomingSharedReceipt();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(initUpdates, 0));
+  } else {
+    setTimeout(initUpdates, 0);
+  }
+})();
