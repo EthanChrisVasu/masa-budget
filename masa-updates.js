@@ -2888,10 +2888,12 @@
   }
 })();
 /* ==========================================================================
-   MASA VAULT — v7 PATCH: ALL-BILLS SURPLUS TRACKER & 1-TAP SIL PAYBACK SWEEP
+   MASA VAULT — v7.1 PATCH: AUTO-OCR EXCESS TRACKER & 1-TAP SIL PAYBACK SWEEP
    Preserves 100% of existing layout, branding, v5 cloud sync, and v6 math fix.
-   Tracks Asked vs. Actual Spent on every bill, computes true Net Excess
-   (excluding Batch-2 transfer credits), and lets you sweep into SIL Payback.
+   - Auto-locks each bill's starting "Asked" amount as its baseline
+   - Auto-reads Paid amount from uploaded receipt screenshots (Tesseract OCR)
+     or ledger amount changes, then calculates Asked - Paid = Excess live
+   - Lets you sweep any or all excess into Sister-in-Law Payback
    ========================================================================== */
 (function initMasaSurplusSweepV7() {
   if (window.__MASA_SURPLUS_SWEEP_V7__) return;
@@ -2901,6 +2903,8 @@
   const STORAGE_PREFIX = 'masa_surplus_v7_';
   let isRenderingV7 = false;
   let lastRenderSig = '';
+  let lastUploadedBill = null; // { id, name, asked, ts }
+  let lastOcrNotice = '';
 
   const fmtPHP = (n) => {
     const val = Number(n) || 0;
@@ -2921,6 +2925,10 @@
   };
 
   const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+  function slugify(name, fallbackIdx) {
+    return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `bill_${fallbackIdx}`;
+  }
 
   function getActiveMonthKey() {
     const activeTab = document.querySelector(
@@ -2962,18 +2970,24 @@
 
   function loadV7Store(monthKey) {
     const { obj } = findVaultState();
-    // Prefer synced vault state if present, fallback to localStorage
+    let store = null;
     if (obj && obj.surplusV7 && obj.surplusV7[monthKey]) {
-      return obj.surplusV7[monthKey];
+      store = obj.surplusV7[monthKey];
+    } else {
+      try {
+        const raw = localStorage.getItem(STORAGE_PREFIX + monthKey);
+        if (raw) store = JSON.parse(raw);
+      } catch (_) {}
     }
-    try {
-      const raw = localStorage.getItem(STORAGE_PREFIX + monthKey);
-      if (raw) return JSON.parse(raw);
-    } catch (_) {}
-    return { overrides: {}, sweeps: [] };
+    if (!store || typeof store !== 'object') store = {};
+    if (!store.askedBaseline || typeof store.askedBaseline !== 'object') store.askedBaseline = {};
+    if (!store.ocrActuals || typeof store.ocrActuals !== 'object') store.ocrActuals = {};
+    if (!store.overrides || typeof store.overrides !== 'object') store.overrides = {};
+    if (!Array.isArray(store.sweeps)) store.sweeps = [];
+    return store;
   }
 
-  function saveV7Store(monthKey, data) {
+  function saveV7Store(monthKey, data, skipCloud) {
     try {
       localStorage.setItem(STORAGE_PREFIX + monthKey, JSON.stringify(data));
     } catch (_) {}
@@ -2985,7 +2999,7 @@
       if (storageKey) {
         try { localStorage.setItem(storageKey, JSON.stringify(obj)); } catch (_) {}
       }
-      triggerCloudSync();
+      if (!skipCloud) triggerCloudSync();
     }
   }
 
@@ -3005,11 +3019,138 @@
     }
   }
 
-  // Extract bills (Asked vs. Actual) from state or DOM table rows
+  // Smart OCR amount extractor for Meralco/Water/WiFi bills & GCash/Maya/Bank receipts
+  function extractPaidAmountFromOcr(rawText, askedBudget) {
+    if (!rawText || typeof rawText !== 'string') return 0;
+    // Strip obvious promo/ad lines (e.g. "EXTRA P50,000" on Meralco bill)
+    const cleaned = rawText
+      .split(/\r?\n/)
+      .filter((line) => !/extra\s+bilis|extra\s+p|maya\s+easy\s+credit|up\s+to\s+p/i.test(line))
+      .join('\n');
+
+    const maxReasonable = askedBudget > 0 ? Math.max(askedBudget * 2.5, askedBudget + 5000) : 250000;
+    const isPlausible = (val) => val > 0 && val <= maxReasonable;
+
+    // Priority 1: Labeled bill/payment totals (with or without cents)
+    const labeledPatterns = [
+      /(?:total\s+amount\s+due|please\s+pay|amount\s+paid|total\s+paid|you\s+paid|amount\s+sent|total\s+payment|charges\s+for\s+this\s+billing\s+period|total\s+due)\s*[:\-]?\s*(?:PHP|Php|₱|P)?\s*([\d,]+(?:\.\d{2})?)/gi,
+      /(?:amount|total)\s*[:\-]?\s*(?:PHP|Php|₱|P)\s*([\d,]+\.\d{2})/gi
+    ];
+
+    for (const regex of labeledPatterns) {
+      let match;
+      while ((match = regex.exec(cleaned)) !== null) {
+        const val = round2(parsePHP(match[1]));
+        if (isPlausible(val)) return val;
+      }
+    }
+
+    // Priority 2: Currency-prefixed amounts with exact cents (e.g. "₱5,101.18" or "P 5,101.18")
+    const currencyMatches = [];
+    const currRegex = /(?:₱|PHP|Php|\bP)\s*([\d,]+\.\d{2})\b/g;
+    let m;
+    while ((m = currRegex.exec(cleaned)) !== null) {
+      const val = round2(parsePHP(m[1]));
+      if (isPlausible(val)) currencyMatches.push(val);
+    }
+    if (currencyMatches.length) {
+      // Pick the value closest to askedBudget if known, otherwise largest plausible currency match
+      if (askedBudget > 0) {
+        currencyMatches.sort((a, b) => Math.abs(a - askedBudget) - Math.abs(b - askedBudget));
+        return currencyMatches[0];
+      }
+      return Math.max(...currencyMatches);
+    }
+
+    return 0;
+  }
+
+  // Track which bill row the user clicked "+ Upload" / "Receipt" on
+  function installUploadClickTracker() {
+    if (window.__MASA_V7_UPLOAD_TRACKER__) return;
+    window.__MASA_V7_UPLOAD_TRACKER__ = true;
+
+    document.addEventListener(
+      'click',
+      (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button, label, a') : null;
+        if (!btn) return;
+        const label = (btn.textContent || '').trim();
+        if (!/upload|receipt|attach|scan/i.test(label)) return;
+
+        const row = btn.closest('tr, .ledger-row, .expense-row, .expense-card, [data-row]');
+        if (!row) return;
+
+        const cells = Array.from(row.querySelectorAll('td, .cell, .bill-name, .expense-name, h4, strong'));
+        const nameEl = cells.find((c) => {
+          const t = (c.textContent || '').trim();
+          return t.length > 1 && !/^₱[\d,]+/.test(t) && !/^(paid|pending|scheduled|upload|receipt)/i.test(t);
+        });
+        const name = nameEl ? nameEl.textContent.trim() : '';
+        if (!name) return;
+
+        const monthKey = getActiveMonthKey();
+        const { bills } = extractBills(monthKey);
+        const id = slugify(name, 0);
+        const matched = bills.find((b) => b.id === id || b.name.toLowerCase() === name.toLowerCase());
+
+        lastUploadedBill = {
+          id: matched ? matched.id : id,
+          name: matched ? matched.name : name,
+          asked: matched ? matched.asked : 0,
+          ts: Date.now()
+        };
+      },
+      true
+    );
+  }
+
+  // Non-invasively wrap Tesseract.recognize so OCR results auto-feed the Excess Tracker
+  function hookTesseractOcr() {
+    const tess = window.Tesseract;
+    if (!tess || typeof tess.recognize !== 'function' || tess.recognize.__v7Hooked) return;
+
+    const origRecognize = tess.recognize.bind(tess);
+    tess.recognize = function (...args) {
+      const activeTarget =
+        lastUploadedBill && Date.now() - lastUploadedBill.ts < 120000 ? { ...lastUploadedBill } : null;
+
+      const resultPromise = origRecognize(...args);
+      if (resultPromise && typeof resultPromise.then === 'function') {
+        resultPromise
+          .then((res) => {
+            const text = res?.data?.text || res?.text || '';
+            if (!text || !activeTarget) return;
+            const detected = extractPaidAmountFromOcr(text, activeTarget.asked);
+            if (detected > 0) {
+              const monthKey = getActiveMonthKey();
+              const store = loadV7Store(monthKey);
+              store.ocrActuals[activeTarget.id] = detected;
+              if (!store.askedBaseline[activeTarget.id] && activeTarget.asked > 0) {
+                store.askedBaseline[activeTarget.id] = activeTarget.asked;
+              }
+              const diff = round2((store.askedBaseline[activeTarget.id] || activeTarget.asked) - detected);
+              lastOcrNotice = `Auto-read from ${activeTarget.name} screenshot: ${fmtPHP(detected)} paid (${
+                diff >= 0 ? '+' : ''
+              }${fmtPHP(diff)} excess)`;
+              saveV7Store(monthKey, store);
+              lastRenderSig = '';
+              renderPanel();
+            }
+          })
+          .catch(() => {});
+      }
+      return resultPromise;
+    };
+    tess.recognize.__v7Hooked = true;
+  }
+
+  // Extract bills (Asked vs. Actual) with automatic baseline locking & OCR detection
   function extractBills(monthKey) {
     const { obj } = findVaultState();
     const v7 = loadV7Store(monthKey);
     const bills = [];
+    let baselineDirty = false;
 
     let rawItems = [];
     if (obj) {
@@ -3027,32 +3168,55 @@
     if (Array.isArray(rawItems) && rawItems.length > 0) {
       rawItems.forEach((item, idx) => {
         const name = String(item.name || item.title || item.label || `Bill ${idx + 1}`).trim();
-        const id = String(item.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_'));
-        const baseActual = Number(item.amount ?? item.cost ?? item.actual ?? 0) || 0;
+        const id = String(item.id || slugify(name, idx));
+        const ledgerAmount = Number(item.amount ?? item.cost ?? item.actual ?? 0) || 0;
+
+        // Check if receipt OCR or paid field already exists directly on the item object
+        const itemOcrPaid = Number(
+          item.ocrAmount ?? item.receiptAmount ?? item.paidAmount ?? item.actualPaid ?? 0
+        ) || 0;
+
         const explicitAsked =
           item.dadRequest ?? item.dadAmount ?? item.requestAmount ?? item.budgeted ?? item.asked;
 
-        let baseAsked = explicitAsked !== undefined && explicitAsked !== null && explicitAsked !== ''
+        let inferredAsked = explicitAsked !== undefined && explicitAsked !== null && explicitAsked !== ''
           ? Number(explicitAsked) || 0
-          : baseActual;
+          : ledgerAmount;
 
         const itemBuffer = Number(item.buffer ?? item.rentBuffer ?? 0) || 0;
-        if (baseAsked === baseActual && itemBuffer > 0) {
-          baseAsked = baseActual + itemBuffer;
-        } else if (baseAsked === baseActual && /rent/i.test(name) && baseActual === 20000) {
-          baseAsked = 25000;
+        if (inferredAsked === ledgerAmount && itemBuffer > 0) {
+          inferredAsked = ledgerAmount + itemBuffer;
+        } else if (inferredAsked === ledgerAmount && /rent/i.test(name) && ledgerAmount === 20000) {
+          inferredAsked = 25000;
         }
 
-        const ov = v7.overrides?.[id];
-        const asked = ov && ov.asked !== undefined ? Number(ov.asked) : baseAsked;
-        const actual = ov && ov.actual !== undefined ? Number(ov.actual) : baseActual;
+        // Lock starting Asked amount once so later OCR edits to `amount` preserve the original Asked budget
+        if (v7.askedBaseline[id] === undefined && inferredAsked > 0) {
+          v7.askedBaseline[id] = round2(inferredAsked);
+          baselineDirty = true;
+        }
+
+        const lockedAsked = v7.askedBaseline[id] !== undefined ? Number(v7.askedBaseline[id]) : inferredAsked;
+        const detectedActual =
+          itemOcrPaid > 0
+            ? itemOcrPaid
+            : v7.ocrActuals[id] !== undefined
+              ? Number(v7.ocrActuals[id])
+              : /rent/i.test(name) && ledgerAmount === 25000
+                ? 20000
+                : ledgerAmount;
+
+        const ov = v7.overrides[id];
+        const asked = ov && ov.asked !== undefined ? Number(ov.asked) : lockedAsked;
+        const actual = ov && ov.actual !== undefined ? Number(ov.actual) : detectedActual;
 
         bills.push({
           id,
           name,
           asked: round2(asked),
           actual: round2(actual),
-          surplus: round2(asked - actual)
+          surplus: round2(asked - actual),
+          fromOcr: itemOcrPaid > 0 || v7.ocrActuals[id] !== undefined
         });
       });
     } else {
@@ -3066,31 +3230,43 @@
         const amountCell = cells.find((c) => /₱[\d,]+/.test(c.textContent || ''));
         if (!amountCell) return;
 
-        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || `row_${idx}`;
+        const id = slugify(name, idx);
         const domAmt = parsePHP(amountCell.textContent);
-        let baseAsked = domAmt;
-        let baseActual = domAmt;
-        if (/rent/i.test(name) && domAmt === 25000) baseActual = 20000;
-        if (/rent/i.test(name) && domAmt === 20000) baseAsked = 25000;
+        let inferredAsked = domAmt;
+        let inferredActual = domAmt;
+        if (/rent/i.test(name) && domAmt === 25000) inferredActual = 20000;
+        if (/rent/i.test(name) && domAmt === 20000) inferredAsked = 25000;
 
-        const ov = v7.overrides?.[id];
-        const asked = ov && ov.asked !== undefined ? Number(ov.asked) : baseAsked;
-        const actual = ov && ov.actual !== undefined ? Number(ov.actual) : baseActual;
+        if (v7.askedBaseline[id] === undefined && inferredAsked > 0) {
+          v7.askedBaseline[id] = round2(inferredAsked);
+          baselineDirty = true;
+        }
+
+        const lockedAsked = v7.askedBaseline[id] !== undefined ? Number(v7.askedBaseline[id]) : inferredAsked;
+        const detectedActual = v7.ocrActuals[id] !== undefined ? Number(v7.ocrActuals[id]) : inferredActual;
+
+        const ov = v7.overrides[id];
+        const asked = ov && ov.asked !== undefined ? Number(ov.asked) : lockedAsked;
+        const actual = ov && ov.actual !== undefined ? Number(ov.actual) : detectedActual;
 
         bills.push({
           id,
           name,
           asked: round2(asked),
           actual: round2(actual),
-          surplus: round2(asked - actual)
+          surplus: round2(asked - actual),
+          fromOcr: v7.ocrActuals[id] !== undefined
         });
       });
+    }
+
+    if (baselineDirty) {
+      saveV7Store(monthKey, v7, true);
     }
 
     return { bills, v7 };
   }
 
-  // Read Funds Received & SIL Payback Target/Given from DOM or state
   function readFinancialContext() {
     let fundsReceived = 0;
     const cards = Array.from(document.querySelectorAll('div, section, article'));
@@ -3106,7 +3282,6 @@
       if (valEl) fundsReceived = parsePHP(valEl.textContent);
     }
 
-    // Find Sister-in-Law Payback card
     const silCard = cards.find((el) => {
       if (el.closest('#' + PANEL_ID)) return false;
       const txt = (el.textContent || '');
@@ -3130,13 +3305,11 @@
     return { fundsReceived, silCard, silTarget, silGiven, silRemaining };
   }
 
-  // Apply sweep to native SIL payback tracker (if state exposes it) + update DOM display
   function recordSilSweep(monthKey, amount, note) {
     const cleanAmt = round2(amount);
     if (cleanAmt <= 0) return;
 
     const v7 = loadV7Store(monthKey);
-    if (!Array.isArray(v7.sweeps)) v7.sweeps = [];
     v7.sweeps.push({
       id: 'sw_' + Date.now(),
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -3144,7 +3317,6 @@
       note: note || 'All-Bills Surplus Sweep'
     });
 
-    // Also log into vault's native SIL array if present so native totals stay in sync
     const { obj } = findVaultState();
     if (obj) {
       const silBucket = obj.silPayback || obj.sil || obj.payback;
@@ -3192,6 +3364,15 @@
         letter-spacing: 0.08em;
         text-transform: uppercase;
         color: #39ff14;
+      }
+      #${PANEL_ID} .v7-ocr-banner {
+        font-size: 11px;
+        padding: 6px 10px;
+        margin-bottom: 10px;
+        border-radius: 8px;
+        background: rgba(57, 255, 20, 0.12);
+        border: 1px solid rgba(57, 255, 20, 0.35);
+        color: #c8ffc0;
       }
       #${PANEL_ID} .v7-grid {
         display: grid;
@@ -3316,6 +3497,8 @@
 
   function renderPanel() {
     if (isRenderingV7) return;
+    hookTesseractOcr();
+
     const monthKey = getActiveMonthKey();
     const { bills, v7 } = extractBills(monthKey);
     if (!bills.length) return;
@@ -3343,7 +3526,8 @@
       fundsReceived,
       silTarget,
       silGiven,
-      bills: bills.map((b) => [b.id, b.asked, b.actual])
+      lastOcrNotice,
+      bills: bills.map((b) => [b.id, b.asked, b.actual, b.fromOcr])
     });
 
     if (sig === lastRenderSig && document.getElementById(PANEL_ID)) return;
@@ -3367,12 +3551,12 @@
         ? diffBills
             .map(
               (b) =>
-                `<span class="v7-pill ${b.surplus < 0 ? 'neg' : ''}">${b.name}: ${
-                  b.surplus >= 0 ? '+' : ''
-                }${fmtPHP(b.surplus)}</span>`
+                `<span class="v7-pill ${b.surplus < 0 ? 'neg' : ''}">${b.name}${
+                  b.fromOcr ? ' 🧾' : ''
+                }: ${b.surplus >= 0 ? '+' : ''}${fmtPHP(b.surplus)}</span>`
             )
             .join('')
-        : `<span class="v7-pill">No Asked vs. Spent differences logged yet — click "Edit Asked vs. Spent" to log actual bills (e.g. Meralco ₱5,101.18)</span>`;
+        : `<span class="v7-pill">Upload a receipt screenshot on any bill — OCR automatically compares Paid vs. Asked</span>`;
 
       const sweepsHtml = sweeps.length
         ? `<div class="v7-sweeps">
@@ -3390,7 +3574,7 @@
         .map(
           (b) => `
           <div class="v7-ed-row" data-bill-id="${b.id}">
-            <span>${b.name}</span>
+            <span>${b.name}${b.fromOcr ? ' 🧾' : ''}</span>
             <input type="number" step="0.01" class="v7-in-asked" value="${b.asked}" aria-label="Asked for ${b.name}" />
             <input type="number" step="0.01" class="v7-in-actual" value="${b.actual}" aria-label="Actual for ${b.name}" />
             <span class="${b.surplus >= 0 ? 'v7-green' : 'v7-red'}" style="text-align:right;min-width:74px;">
@@ -3402,11 +3586,13 @@
 
       panel.innerHTML = `
         <div class="v7-head">
-          <div class="v7-title">⚡ All-Bills Excess & SIL Sweep Tracker</div>
+          <div class="v7-title">⚡ All-Bills Excess & SIL Sweep Tracker (Auto-OCR)</div>
           <button type="button" class="v7-btn ghost" id="v7-toggle-editor">
             ${wasEditorOpen ? 'Hide Asked vs. Spent' : '✎ Edit Asked vs. Spent'}
           </button>
         </div>
+
+        ${lastOcrNotice ? `<div class="v7-ocr-banner">🧾 ${lastOcrNotice}</div>` : ''}
 
         <div class="v7-grid">
           <div class="v7-stat">
@@ -3455,7 +3641,7 @@
           Formula: <strong>Excess Remaining = (Total Asked ${fmtPHP(totalAsked)} − Total Spent ${fmtPHP(
         totalSpent
       )}) − Swept to SIL (${fmtPHP(totalSwept)})</strong>.
-          Only true bill savings are counted here — any transfer rounding cushion from Dad stays reserved for pending bills.
+          Uploading a receipt screenshot auto-captures the paid value against your original Asked budget; use <strong>Edit Asked vs. Spent</strong> anytime to fine-tune.
         </div>
 
         ${sweepsHtml}
@@ -3470,12 +3656,11 @@
           ${editorRowsHtml}
           <div style="margin-top:8px;display:flex;gap:8px;">
             <button type="button" class="v7-btn primary" id="v7-save-bills">Save Asked vs. Spent</button>
-            <button type="button" class="v7-btn ghost" id="v7-reset-overrides">Reset to Ledger Defaults</button>
+            <button type="button" class="v7-btn ghost" id="v7-reset-overrides">Reset Overrides & OCR</button>
           </div>
         </div>
       `;
 
-      // Wire button events
       panel.querySelector('#v7-toggle-editor')?.addEventListener('click', () => {
         const ed = panel.querySelector('.v7-editor');
         const open = ed.classList.toggle('open');
@@ -3507,7 +3692,7 @@
 
       panel.querySelector('#v7-undo-sweep')?.addEventListener('click', () => {
         const store = loadV7Store(monthKey);
-        if (Array.isArray(store.sweeps) && store.sweeps.length) {
+        if (store.sweeps.length) {
           store.sweeps.pop();
           saveV7Store(monthKey, store);
           lastRenderSig = '';
@@ -3517,7 +3702,6 @@
 
       panel.querySelector('#v7-save-bills')?.addEventListener('click', () => {
         const store = loadV7Store(monthKey);
-        if (!store.overrides || typeof store.overrides !== 'object') store.overrides = {};
         panel.querySelectorAll('.v7-ed-row[data-bill-id]').forEach((row) => {
           const id = row.dataset.billId;
           const asked = round2(parsePHP(row.querySelector('.v7-in-asked')?.value));
@@ -3532,6 +3716,8 @@
       panel.querySelector('#v7-reset-overrides')?.addEventListener('click', () => {
         const store = loadV7Store(monthKey);
         store.overrides = {};
+        store.ocrActuals = {};
+        lastOcrNotice = '';
         saveV7Store(monthKey, store);
         lastRenderSig = '';
         renderPanel();
@@ -3549,6 +3735,8 @@
   });
 
   function startV7() {
+    installUploadClickTracker();
+    hookTesseractOcr();
     renderPanel();
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true });
@@ -3559,6 +3747,9 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', startV7);
   } else {
+    startV7();
+  }
+})();
     startV7();
   }
 })();
