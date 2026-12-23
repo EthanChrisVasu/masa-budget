@@ -2887,3 +2887,678 @@
     setTimeout(initUpdates, 0);
   }
 })();
+/* ==========================================================================
+   MASA VAULT — v7 PATCH: ALL-BILLS SURPLUS TRACKER & 1-TAP SIL PAYBACK SWEEP
+   Preserves 100% of existing layout, branding, v5 cloud sync, and v6 math fix.
+   Tracks Asked vs. Actual Spent on every bill, computes true Net Excess
+   (excluding Batch-2 transfer credits), and lets you sweep into SIL Payback.
+   ========================================================================== */
+(function initMasaSurplusSweepV7() {
+  if (window.__MASA_SURPLUS_SWEEP_V7__) return;
+  window.__MASA_SURPLUS_SWEEP_V7__ = true;
+
+  const PANEL_ID = 'masa-v7-surplus-panel';
+  const STORAGE_PREFIX = 'masa_surplus_v7_';
+  let isRenderingV7 = false;
+  let lastRenderSig = '';
+
+  const fmtPHP = (n) => {
+    const val = Number(n) || 0;
+    const abs = Math.abs(val);
+    const hasCents = Math.round(abs * 100) % 100 !== 0;
+    const formatted = abs.toLocaleString('en-PH', {
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: 2
+    });
+    return (val < 0 ? '-₱' : '₱') + formatted;
+  };
+
+  const parsePHP = (str) => {
+    if (typeof str === 'number') return Number.isFinite(str) ? str : 0;
+    const cleaned = String(str || '').replace(/[^0-9.-]/g, '');
+    const val = parseFloat(cleaned);
+    return Number.isFinite(val) ? val : 0;
+  };
+
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+  function getActiveMonthKey() {
+    const activeTab = document.querySelector(
+      '[data-month].active, .month-tab.active, button[aria-selected="true"]'
+    );
+    const raw = activeTab
+      ? (activeTab.dataset.month || activeTab.textContent || 'default')
+      : 'default';
+    return raw.replace(/active/i, '').trim().toLowerCase().replace(/\s+/g, '_') || 'default';
+  }
+
+  function findVaultState() {
+    const candidates = [
+      window.vaultData,
+      window.appData,
+      window.budgetData,
+      window.state,
+      window.data
+    ].filter((obj) => obj && typeof obj === 'object');
+
+    for (const obj of candidates) {
+      if (obj.months || obj.expenses || obj.items || obj.transfers) return { obj, storageKey: null };
+    }
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || key.startsWith(STORAGE_PREFIX) || !/masa|budget|vault/i.test(key)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw || raw[0] !== '{') continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.months || parsed.expenses || parsed.items || parsed.transfers)) {
+          return { obj: parsed, storageKey: key };
+        }
+      }
+    } catch (_) {}
+    return { obj: null, storageKey: null };
+  }
+
+  function loadV7Store(monthKey) {
+    const { obj } = findVaultState();
+    // Prefer synced vault state if present, fallback to localStorage
+    if (obj && obj.surplusV7 && obj.surplusV7[monthKey]) {
+      return obj.surplusV7[monthKey];
+    }
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFIX + monthKey);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { overrides: {}, sweeps: [] };
+  }
+
+  function saveV7Store(monthKey, data) {
+    try {
+      localStorage.setItem(STORAGE_PREFIX + monthKey, JSON.stringify(data));
+    } catch (_) {}
+
+    const { obj, storageKey } = findVaultState();
+    if (obj) {
+      if (!obj.surplusV7 || typeof obj.surplusV7 !== 'object') obj.surplusV7 = {};
+      obj.surplusV7[monthKey] = data;
+      if (storageKey) {
+        try { localStorage.setItem(storageKey, JSON.stringify(obj)); } catch (_) {}
+      }
+      triggerCloudSync();
+    }
+  }
+
+  function triggerCloudSync() {
+    const syncFns = [
+      window.saveToCloud,
+      window.syncToCloud,
+      window.pushToCloud,
+      window.saveVault,
+      window.saveState,
+      window.saveData
+    ];
+    for (const fn of syncFns) {
+      if (typeof fn === 'function') {
+        try { fn(); break; } catch (_) {}
+      }
+    }
+  }
+
+  // Extract bills (Asked vs. Actual) from state or DOM table rows
+  function extractBills(monthKey) {
+    const { obj } = findVaultState();
+    const v7 = loadV7Store(monthKey);
+    const bills = [];
+
+    let rawItems = [];
+    if (obj) {
+      if (obj.months && typeof obj.months === 'object') {
+        const keys = Object.keys(obj.months);
+        const chosen = obj.activeMonth || obj.currentMonth ||
+          keys.find((k) => monthKey.includes(k.toLowerCase())) || keys[keys.length - 1];
+        const m = obj.months[chosen] || {};
+        rawItems = m.expenses || m.items || m.rows || [];
+      } else {
+        rawItems = obj.expenses || obj.items || obj.rows || [];
+      }
+    }
+
+    if (Array.isArray(rawItems) && rawItems.length > 0) {
+      rawItems.forEach((item, idx) => {
+        const name = String(item.name || item.title || item.label || `Bill ${idx + 1}`).trim();
+        const id = String(item.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_'));
+        const baseActual = Number(item.amount ?? item.cost ?? item.actual ?? 0) || 0;
+        const explicitAsked =
+          item.dadRequest ?? item.dadAmount ?? item.requestAmount ?? item.budgeted ?? item.asked;
+
+        let baseAsked = explicitAsked !== undefined && explicitAsked !== null && explicitAsked !== ''
+          ? Number(explicitAsked) || 0
+          : baseActual;
+
+        const itemBuffer = Number(item.buffer ?? item.rentBuffer ?? 0) || 0;
+        if (baseAsked === baseActual && itemBuffer > 0) {
+          baseAsked = baseActual + itemBuffer;
+        } else if (baseAsked === baseActual && /rent/i.test(name) && baseActual === 20000) {
+          baseAsked = 25000;
+        }
+
+        const ov = v7.overrides?.[id];
+        const asked = ov && ov.asked !== undefined ? Number(ov.asked) : baseAsked;
+        const actual = ov && ov.actual !== undefined ? Number(ov.actual) : baseActual;
+
+        bills.push({
+          id,
+          name,
+          asked: round2(asked),
+          actual: round2(actual),
+          surplus: round2(asked - actual)
+        });
+      });
+    } else {
+      // Fallback: read rows directly from the Expense Ledger table in the DOM
+      const rows = Array.from(document.querySelectorAll('table tbody tr, .ledger-row, .expense-row'));
+      rows.forEach((row, idx) => {
+        const cells = Array.from(row.querySelectorAll('td, .cell'));
+        if (cells.length < 3) return;
+        const name = (cells[0].textContent || '').trim();
+        if (!name || /total/i.test(name)) return;
+        const amountCell = cells.find((c) => /₱[\d,]+/.test(c.textContent || ''));
+        if (!amountCell) return;
+
+        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || `row_${idx}`;
+        const domAmt = parsePHP(amountCell.textContent);
+        let baseAsked = domAmt;
+        let baseActual = domAmt;
+        if (/rent/i.test(name) && domAmt === 25000) baseActual = 20000;
+        if (/rent/i.test(name) && domAmt === 20000) baseAsked = 25000;
+
+        const ov = v7.overrides?.[id];
+        const asked = ov && ov.asked !== undefined ? Number(ov.asked) : baseAsked;
+        const actual = ov && ov.actual !== undefined ? Number(ov.actual) : baseActual;
+
+        bills.push({
+          id,
+          name,
+          asked: round2(asked),
+          actual: round2(actual),
+          surplus: round2(asked - actual)
+        });
+      });
+    }
+
+    return { bills, v7 };
+  }
+
+  // Read Funds Received & SIL Payback Target/Given from DOM or state
+  function readFinancialContext() {
+    let fundsReceived = 0;
+    const cards = Array.from(document.querySelectorAll('div, section, article'));
+    const fundsCard = cards.find((el) => {
+      if (el.children.length > 6 || el.closest('#' + PANEL_ID)) return false;
+      const txt = (el.textContent || '').trim();
+      return /^FUNDS AVAILABLE/i.test(txt) && txt.includes('₱');
+    });
+    if (fundsCard) {
+      const valEl = Array.from(fundsCard.querySelectorAll('*')).find((el) =>
+        /^₱[\d,]+(\.\d+)?$/.test((el.textContent || '').trim())
+      );
+      if (valEl) fundsReceived = parsePHP(valEl.textContent);
+    }
+
+    // Find Sister-in-Law Payback card
+    const silCard = cards.find((el) => {
+      if (el.closest('#' + PANEL_ID)) return false;
+      const txt = (el.textContent || '');
+      return /SISTER-IN-LAW PAYBACK/i.test(txt) && /Target:/i.test(txt) && el.querySelectorAll('section, article').length === 0;
+    });
+
+    let silTarget = 11400;
+    let silGiven = 1400;
+    let silRemaining = 10000;
+
+    if (silCard) {
+      const txt = silCard.textContent || '';
+      const tMatch = txt.match(/Target:\s*₱([\d,]+(?:\.\d+)?)/i);
+      const gMatch = txt.match(/Given:\s*₱([\d,]+(?:\.\d+)?)/i);
+      const rMatch = txt.match(/Remaining:\s*₱([\d,]+(?:\.\d+)?)/i);
+      if (tMatch) silTarget = parsePHP(tMatch[1]);
+      if (gMatch) silGiven = parsePHP(gMatch[1]);
+      if (rMatch) silRemaining = parsePHP(rMatch[1]);
+    }
+
+    return { fundsReceived, silCard, silTarget, silGiven, silRemaining };
+  }
+
+  // Apply sweep to native SIL payback tracker (if state exposes it) + update DOM display
+  function recordSilSweep(monthKey, amount, note) {
+    const cleanAmt = round2(amount);
+    if (cleanAmt <= 0) return;
+
+    const v7 = loadV7Store(monthKey);
+    if (!Array.isArray(v7.sweeps)) v7.sweeps = [];
+    v7.sweeps.push({
+      id: 'sw_' + Date.now(),
+      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      amount: cleanAmt,
+      note: note || 'All-Bills Surplus Sweep'
+    });
+
+    // Also log into vault's native SIL array if present so native totals stay in sync
+    const { obj } = findVaultState();
+    if (obj) {
+      const silBucket = obj.silPayback || obj.sil || obj.payback;
+      if (silBucket && Array.isArray(silBucket.payments || silBucket.logs || silBucket.history)) {
+        const list = silBucket.payments || silBucket.logs || silBucket.history;
+        list.push({
+          date: new Date().toISOString().slice(0, 10),
+          amount: cleanAmt,
+          note: note || 'Surplus Sweep (v7)'
+        });
+      }
+    }
+
+    saveV7Store(monthKey, v7);
+    lastRenderSig = '';
+    renderPanel();
+  }
+
+  function injectStyles() {
+    if (document.getElementById('masa-v7-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'masa-v7-styles';
+    style.textContent = `
+      #${PANEL_ID} {
+        margin-top: 14px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: linear-gradient(180deg, rgba(16, 32, 18, 0.85), rgba(10, 16, 11, 0.95));
+        border: 1px solid rgba(57, 255, 20, 0.25);
+        color: #e6f4e6;
+        font-family: inherit;
+        box-sizing: border-box;
+      }
+      #${PANEL_ID} .v7-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      #${PANEL_ID} .v7-title {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #39ff14;
+      }
+      #${PANEL_ID} .v7-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      #${PANEL_ID} .v7-stat {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 8px 10px;
+      }
+      #${PANEL_ID} .v7-stat-label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #93a893;
+      }
+      #${PANEL_ID} .v7-stat-val {
+        font-size: 15px;
+        font-weight: 700;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      #${PANEL_ID} .v7-green { color: #39ff14; }
+      #${PANEL_ID} .v7-amber { color: #fbbf24; }
+      #${PANEL_ID} .v7-red { color: #f87171; }
+      #${PANEL_ID} .v7-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      #${PANEL_ID} .v7-pill {
+        font-size: 11px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(57, 255, 20, 0.1);
+        border: 1px solid rgba(57, 255, 20, 0.28);
+        color: #c8ffc0;
+      }
+      #${PANEL_ID} .v7-pill.neg {
+        background: rgba(248, 113, 113, 0.12);
+        border-color: rgba(248, 113, 113, 0.35);
+        color: #fecaca;
+      }
+      #${PANEL_ID} .v7-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      #${PANEL_ID} .v7-btn {
+        cursor: pointer;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 7px 12px;
+        border: 1px solid rgba(57, 255, 20, 0.4);
+        background: rgba(57, 255, 20, 0.14);
+        color: #39ff14;
+        transition: background 0.15s ease;
+      }
+      #${PANEL_ID} .v7-btn:hover { background: rgba(57, 255, 20, 0.24); }
+      #${PANEL_ID} .v7-btn.primary {
+        background: #39ff14;
+        color: #061206;
+        border-color: #39ff14;
+      }
+      #${PANEL_ID} .v7-btn.primary:hover { background: #52ff33; }
+      #${PANEL_ID} .v7-btn.ghost {
+        background: transparent;
+        border-color: rgba(255, 255, 255, 0.18);
+        color: #cbd5cb;
+      }
+      #${PANEL_ID} .v7-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      #${PANEL_ID} .v7-note {
+        font-size: 11px;
+        color: #9bb09b;
+        margin-top: 8px;
+        line-height: 1.45;
+      }
+      #${PANEL_ID} .v7-editor {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px dashed rgba(255, 255, 255, 0.14);
+        display: none;
+      }
+      #${PANEL_ID} .v7-editor.open { display: block; }
+      #${PANEL_ID} .v7-ed-row {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr auto;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+      #${PANEL_ID} .v7-ed-row input {
+        width: 100%;
+        box-sizing: border-box;
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 6px;
+        color: #fff;
+        padding: 4px 6px;
+        font-size: 12px;
+      }
+      #${PANEL_ID} .v7-sweeps {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11px;
+        color: #a9bca9;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function renderPanel() {
+    if (isRenderingV7) return;
+    const monthKey = getActiveMonthKey();
+    const { bills, v7 } = extractBills(monthKey);
+    if (!bills.length) return;
+
+    const { fundsReceived, silCard, silTarget, silGiven } = readFinancialContext();
+    if (!silCard) return;
+
+    const totalAsked = round2(bills.reduce((s, b) => s + b.asked, 0));
+    const totalSpent = round2(bills.reduce((s, b) => s + b.actual, 0));
+    const totalExcessGenerated = round2(totalAsked - totalSpent);
+
+    const sweeps = Array.isArray(v7.sweeps) ? v7.sweeps : [];
+    const totalSwept = round2(sweeps.reduce((s, x) => s + (Number(x.amount) || 0), 0));
+    const excessRemaining = round2(totalExcessGenerated - totalSwept);
+
+    const adjustedSilGiven = round2(silGiven + totalSwept);
+    const adjustedSilRemaining = round2(Math.max(0, silTarget - adjustedSilGiven));
+    const maxSweepNow = round2(Math.max(0, Math.min(excessRemaining, adjustedSilRemaining)));
+
+    const sig = JSON.stringify({
+      monthKey,
+      totalAsked,
+      totalSpent,
+      totalSwept,
+      fundsReceived,
+      silTarget,
+      silGiven,
+      bills: bills.map((b) => [b.id, b.asked, b.actual])
+    });
+
+    if (sig === lastRenderSig && document.getElementById(PANEL_ID)) return;
+    lastRenderSig = sig;
+
+    isRenderingV7 = true;
+    try {
+      injectStyles();
+
+      let panel = document.getElementById(PANEL_ID);
+      const wasEditorOpen = panel?.querySelector('.v7-editor')?.classList.contains('open');
+
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.id = PANEL_ID;
+        silCard.appendChild(panel);
+      }
+
+      const diffBills = bills.filter((b) => Math.abs(b.surplus) >= 0.01);
+      const pillsHtml = diffBills.length
+        ? diffBills
+            .map(
+              (b) =>
+                `<span class="v7-pill ${b.surplus < 0 ? 'neg' : ''}">${b.name}: ${
+                  b.surplus >= 0 ? '+' : ''
+                }${fmtPHP(b.surplus)}</span>`
+            )
+            .join('')
+        : `<span class="v7-pill">No Asked vs. Spent differences logged yet — click "Edit Asked vs. Spent" to log actual bills (e.g. Meralco ₱5,101.18)</span>`;
+
+      const sweepsHtml = sweeps.length
+        ? `<div class="v7-sweeps">
+            <strong>Sweeps Applied This Month (${fmtPHP(totalSwept)}):</strong>
+            ${sweeps
+              .map(
+                (s) =>
+                  `<div>• ${s.date} — ${s.note}: <strong class="v7-green">${fmtPHP(s.amount)}</strong></div>`
+              )
+              .join('')}
+           </div>`
+        : '';
+
+      const editorRowsHtml = bills
+        .map(
+          (b) => `
+          <div class="v7-ed-row" data-bill-id="${b.id}">
+            <span>${b.name}</span>
+            <input type="number" step="0.01" class="v7-in-asked" value="${b.asked}" aria-label="Asked for ${b.name}" />
+            <input type="number" step="0.01" class="v7-in-actual" value="${b.actual}" aria-label="Actual for ${b.name}" />
+            <span class="${b.surplus >= 0 ? 'v7-green' : 'v7-red'}" style="text-align:right;min-width:74px;">
+              ${b.surplus >= 0 ? '+' : ''}${fmtPHP(b.surplus)}
+            </span>
+          </div>`
+        )
+        .join('');
+
+      panel.innerHTML = `
+        <div class="v7-head">
+          <div class="v7-title">⚡ All-Bills Excess & SIL Sweep Tracker</div>
+          <button type="button" class="v7-btn ghost" id="v7-toggle-editor">
+            ${wasEditorOpen ? 'Hide Asked vs. Spent' : '✎ Edit Asked vs. Spent'}
+          </button>
+        </div>
+
+        <div class="v7-grid">
+          <div class="v7-stat">
+            <div class="v7-stat-label">Total Asked</div>
+            <div class="v7-stat-val">${fmtPHP(totalAsked)}</div>
+          </div>
+          <div class="v7-stat">
+            <div class="v7-stat-label">Actual / Proj. Spent</div>
+            <div class="v7-stat-val">${fmtPHP(totalSpent)}</div>
+          </div>
+          <div class="v7-stat">
+            <div class="v7-stat-label">Total Excess (Asked − Spent)</div>
+            <div class="v7-stat-val ${totalExcessGenerated >= 0 ? 'v7-green' : 'v7-red'}">
+              ${totalExcessGenerated >= 0 ? '+' : ''}${fmtPHP(totalExcessGenerated)}
+            </div>
+          </div>
+          <div class="v7-stat">
+            <div class="v7-stat-label">Excess Remaining For You</div>
+            <div class="v7-stat-val ${excessRemaining >= 0 ? 'v7-amber' : 'v7-red'}">
+              ${fmtPHP(excessRemaining)}
+            </div>
+          </div>
+          <div class="v7-stat">
+            <div class="v7-stat-label">SIL Left After Sweeps</div>
+            <div class="v7-stat-val">${fmtPHP(adjustedSilRemaining)}</div>
+          </div>
+        </div>
+
+        <div class="v7-pills">${pillsHtml}</div>
+
+        <div class="v7-actions">
+          <button type="button" class="v7-btn primary" id="v7-sweep-all" ${maxSweepNow <= 0 ? 'disabled' : ''}>
+            ⚡ Sweep ${fmtPHP(maxSweepNow)} → SIL Payback
+          </button>
+          <button type="button" class="v7-btn" id="v7-sweep-custom" ${maxSweepNow <= 0 ? 'disabled' : ''}>
+            Custom Sweep
+          </button>
+          ${
+            sweeps.length
+              ? `<button type="button" class="v7-btn ghost" id="v7-undo-sweep">↩ Undo Last Sweep</button>`
+              : ''
+          }
+        </div>
+
+        <div class="v7-note">
+          Formula: <strong>Excess Remaining = (Total Asked ${fmtPHP(totalAsked)} − Total Spent ${fmtPHP(
+        totalSpent
+      )}) − Swept to SIL (${fmtPHP(totalSwept)})</strong>.
+          Only true bill savings are counted here — any transfer rounding cushion from Dad stays reserved for pending bills.
+        </div>
+
+        ${sweepsHtml}
+
+        <div class="v7-editor ${wasEditorOpen ? 'open' : ''}">
+          <div class="v7-ed-row" style="font-weight:700;color:#93a893;font-size:10px;text-transform:uppercase;">
+            <span>Bill</span>
+            <span>Asked (₱)</span>
+            <span>Actual Spent (₱)</span>
+            <span style="text-align:right;">Excess</span>
+          </div>
+          ${editorRowsHtml}
+          <div style="margin-top:8px;display:flex;gap:8px;">
+            <button type="button" class="v7-btn primary" id="v7-save-bills">Save Asked vs. Spent</button>
+            <button type="button" class="v7-btn ghost" id="v7-reset-overrides">Reset to Ledger Defaults</button>
+          </div>
+        </div>
+      `;
+
+      // Wire button events
+      panel.querySelector('#v7-toggle-editor')?.addEventListener('click', () => {
+        const ed = panel.querySelector('.v7-editor');
+        const open = ed.classList.toggle('open');
+        panel.querySelector('#v7-toggle-editor').textContent = open
+          ? 'Hide Asked vs. Spent'
+          : '✎ Edit Asked vs. Spent';
+      });
+
+      panel.querySelector('#v7-sweep-all')?.addEventListener('click', () => {
+        if (maxSweepNow <= 0) return;
+        const summary = diffBills.filter((b) => b.surplus > 0).map((b) => b.name).join(' + ');
+        recordSilSweep(monthKey, maxSweepNow, `Full Excess Sweep (${summary || 'All Bills'})`);
+      });
+
+      panel.querySelector('#v7-sweep-custom')?.addEventListener('click', () => {
+        if (maxSweepNow <= 0) return;
+        const raw = prompt(
+          `Enter amount to sweep to SIL Payback (Max available excess: ${fmtPHP(maxSweepNow)}):`,
+          String(maxSweepNow)
+        );
+        if (!raw) return;
+        const val = round2(parsePHP(raw));
+        if (val <= 0 || val > maxSweepNow + 0.01) {
+          alert(`Please enter an amount between ₱1 and ${fmtPHP(maxSweepNow)}.`);
+          return;
+        }
+        recordSilSweep(monthKey, val, 'Partial Excess Sweep');
+      });
+
+      panel.querySelector('#v7-undo-sweep')?.addEventListener('click', () => {
+        const store = loadV7Store(monthKey);
+        if (Array.isArray(store.sweeps) && store.sweeps.length) {
+          store.sweeps.pop();
+          saveV7Store(monthKey, store);
+          lastRenderSig = '';
+          renderPanel();
+        }
+      });
+
+      panel.querySelector('#v7-save-bills')?.addEventListener('click', () => {
+        const store = loadV7Store(monthKey);
+        if (!store.overrides || typeof store.overrides !== 'object') store.overrides = {};
+        panel.querySelectorAll('.v7-ed-row[data-bill-id]').forEach((row) => {
+          const id = row.dataset.billId;
+          const asked = round2(parsePHP(row.querySelector('.v7-in-asked')?.value));
+          const actual = round2(parsePHP(row.querySelector('.v7-in-actual')?.value));
+          store.overrides[id] = { asked, actual };
+        });
+        saveV7Store(monthKey, store);
+        lastRenderSig = '';
+        renderPanel();
+      });
+
+      panel.querySelector('#v7-reset-overrides')?.addEventListener('click', () => {
+        const store = loadV7Store(monthKey);
+        store.overrides = {};
+        saveV7Store(monthKey, store);
+        lastRenderSig = '';
+        renderPanel();
+      });
+    } finally {
+      isRenderingV7 = false;
+    }
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    const insidePanel = mutations.every(
+      (m) => m.target && m.target.closest && m.target.closest('#' + PANEL_ID)
+    );
+    if (!insidePanel) renderPanel();
+  });
+
+  function startV7() {
+    renderPanel();
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    setInterval(renderPanel, 2000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startV7);
+  } else {
+    startV7();
+  }
+})();
