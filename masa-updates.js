@@ -2888,12 +2888,11 @@
   }
 })();
 /* ==========================================================================
-   MASA VAULT — v7.1 PATCH: AUTO-OCR EXCESS TRACKER & 1-TAP SIL PAYBACK SWEEP
-   Preserves 100% of existing layout, branding, v5 cloud sync, and v6 math fix.
-   - Auto-locks each bill's starting "Asked" amount as its baseline
-   - Auto-reads Paid amount from uploaded receipt screenshots (Tesseract OCR)
-     or ledger amount changes, then calculates Asked - Paid = Excess live
-   - Lets you sweep any or all excess into Sister-in-Law Payback
+   MASA VAULT — v7.2 PATCH: AUTO-OCR EXCESS TRACKER & 1-TAP SIL PAYBACK SWEEP
+   Preserves 100% of existing layout, branding, v5 cloud sync, and v6.1 math.
+   - Works with both state storage and live div/table ledger rows
+   - Auto-locks starting "Asked" baseline & captures OCR paid amounts
+   - Always mounts inside SIL Payback card (or directly below Expense Ledger)
    ========================================================================== */
 (function initMasaSurplusSweepV7() {
   if (window.__MASA_SURPLUS_SWEEP_V7__) return;
@@ -2903,7 +2902,7 @@
   const STORAGE_PREFIX = 'masa_surplus_v7_';
   let isRenderingV7 = false;
   let lastRenderSig = '';
-  let lastUploadedBill = null; // { id, name, asked, ts }
+  let lastUploadedBill = null;
   let lastOcrNotice = '';
 
   const fmtPHP = (n) => {
@@ -2927,7 +2926,12 @@
   const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
   function slugify(name, fallbackIdx) {
-    return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `bill_${fallbackIdx}`;
+    return (
+      String(name || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') || `bill_${fallbackIdx}`
+    );
   }
 
   function getActiveMonthKey() {
@@ -2935,7 +2939,7 @@
       '[data-month].active, .month-tab.active, button[aria-selected="true"]'
     );
     const raw = activeTab
-      ? (activeTab.dataset.month || activeTab.textContent || 'default')
+      ? activeTab.dataset.month || activeTab.textContent || 'default'
       : 'default';
     return raw.replace(/active/i, '').trim().toLowerCase().replace(/\s+/g, '_') || 'default';
   }
@@ -2946,7 +2950,8 @@
       window.appData,
       window.budgetData,
       window.state,
-      window.data
+      window.data,
+      window.DB
     ].filter((obj) => obj && typeof obj === 'object');
 
     for (const obj of candidates) {
@@ -2956,13 +2961,17 @@
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (!key || key.startsWith(STORAGE_PREFIX) || !/masa|budget|vault/i.test(key)) continue;
+        if (!key || key.startsWith(STORAGE_PREFIX) || /firebase/i.test(key)) continue;
         const raw = localStorage.getItem(key);
-        if (!raw || raw[0] !== '{') continue;
-        const parsed = JSON.parse(raw);
-        if (parsed && (parsed.months || parsed.expenses || parsed.items || parsed.transfers)) {
-          return { obj: parsed, storageKey: key };
-        }
+        if (!raw || (raw[0] !== '{' && raw[0] !== '[')) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            if (parsed.months || parsed.expenses || parsed.items || parsed.transfers) {
+              return { obj: parsed, storageKey: key };
+            }
+          }
+        } catch (_) {}
       }
     } catch (_) {}
     return { obj: null, storageKey: null };
@@ -3019,10 +3028,8 @@
     }
   }
 
-  // Smart OCR amount extractor for Meralco/Water/WiFi bills & GCash/Maya/Bank receipts
   function extractPaidAmountFromOcr(rawText, askedBudget) {
     if (!rawText || typeof rawText !== 'string') return 0;
-    // Strip obvious promo/ad lines (e.g. "EXTRA P50,000" on Meralco bill)
     const cleaned = rawText
       .split(/\r?\n/)
       .filter((line) => !/extra\s+bilis|extra\s+p|maya\s+easy\s+credit|up\s+to\s+p/i.test(line))
@@ -3031,7 +3038,6 @@
     const maxReasonable = askedBudget > 0 ? Math.max(askedBudget * 2.5, askedBudget + 5000) : 250000;
     const isPlausible = (val) => val > 0 && val <= maxReasonable;
 
-    // Priority 1: Labeled bill/payment totals (with or without cents)
     const labeledPatterns = [
       /(?:total\s+amount\s+due|please\s+pay|amount\s+paid|total\s+paid|you\s+paid|amount\s+sent|total\s+payment|charges\s+for\s+this\s+billing\s+period|total\s+due)\s*[:\-]?\s*(?:PHP|Php|₱|P)?\s*([\d,]+(?:\.\d{2})?)/gi,
       /(?:amount|total)\s*[:\-]?\s*(?:PHP|Php|₱|P)\s*([\d,]+\.\d{2})/gi
@@ -3045,7 +3051,6 @@
       }
     }
 
-    // Priority 2: Currency-prefixed amounts with exact cents (e.g. "₱5,101.18" or "P 5,101.18")
     const currencyMatches = [];
     const currRegex = /(?:₱|PHP|Php|\bP)\s*([\d,]+\.\d{2})\b/g;
     let m;
@@ -3054,18 +3059,70 @@
       if (isPlausible(val)) currencyMatches.push(val);
     }
     if (currencyMatches.length) {
-      // Pick the value closest to askedBudget if known, otherwise largest plausible currency match
       if (askedBudget > 0) {
         currencyMatches.sort((a, b) => Math.abs(a - askedBudget) - Math.abs(b - askedBudget));
         return currencyMatches[0];
       }
       return Math.max(...currencyMatches);
     }
-
     return 0;
   }
 
-  // Track which bill row the user clicked "+ Upload" / "Receipt" on
+  function findLiveDomBillRows() {
+    const deleteEls = Array.from(document.querySelectorAll('button, a, span, td, div')).filter((el) => {
+      if (el.closest('#' + PANEL_ID)) return false;
+      return el.children.length === 0 && (el.textContent || '').trim() === 'Delete';
+    });
+
+    const rows = [];
+    const seen = new Set();
+
+    for (const delEl of deleteEls) {
+      let row = delEl.parentElement;
+      for (let depth = 0; depth < 4 && row; depth++) {
+        const txt = row.textContent || '';
+        const hasPeso = /₱[\d,]+/.test(txt);
+        const hasStatus = /\b(Paid|Pending|Scheduled)\b/i.test(txt);
+        const delCount = Array.from(row.querySelectorAll('button, a, span, td, div')).filter(
+          (n) => n.children.length === 0 && (n.textContent || '').trim() === 'Delete'
+        ).length;
+
+        if (hasPeso && hasStatus && delCount === 1) {
+          if (!seen.has(row)) {
+            seen.add(row);
+            rows.push(row);
+          }
+          break;
+        }
+        row = row.parentElement;
+      }
+    }
+    return rows;
+  }
+
+  function parseBillFromRow(row, idx) {
+    const leaves = Array.from(row.querySelectorAll('*')).filter(
+      (el) => el.children.length === 0 && (el.textContent || '').trim().length > 0
+    );
+
+    const pesoLeaves = leaves.filter((el) => /^₱[\d,]+(?:\.\d+)?$/.test(el.textContent.trim()));
+    if (!pesoLeaves.length) return null;
+    const domAmt = parsePHP(pesoLeaves[pesoLeaves.length - 1].textContent);
+    if (domAmt <= 0) return null;
+
+    const titleLeaf = leaves.find((el) => {
+      const t = el.textContent.trim();
+      if (t.length < 2) return false;
+      if (/^₱[\d,]+(?:\.\d+)?$/.test(t)) return false;
+      if (/^(Delete|Paid|Pending|Scheduled|\+ Due Day|Due |OVERDUE|Ref #)/i.test(t)) return false;
+      if (/^(Utilities & WiFi|Food & Groceries|Water & Laundry|Transport & Travel|Health & Personal|Rent|Insurance|Medical|Personal|Transport|Utilities|Food)$/i.test(t)) return false;
+      return true;
+    });
+
+    const name = titleLeaf ? titleLeaf.textContent.trim() : `Bill ${idx + 1}`;
+    return { id: slugify(name, idx), name, domAmt };
+  }
+
   function installUploadClickTracker() {
     if (window.__MASA_V7_UPLOAD_TRACKER__) return;
     window.__MASA_V7_UPLOAD_TRACKER__ = true;
@@ -3073,31 +3130,26 @@
     document.addEventListener(
       'click',
       (ev) => {
-        const btn = ev.target && ev.target.closest ? ev.target.closest('button, label, a') : null;
-        if (!btn) return;
-        const label = (btn.textContent || '').trim();
-        if (!/upload|receipt|attach|scan/i.test(label)) return;
+        const target = ev.target && ev.target.closest ? ev.target.closest('button, label, a, span, div') : null;
+        if (!target || target.closest('#' + PANEL_ID)) return;
+        const label = (target.textContent || '').trim();
+        if (!/upload|receipt|attach|scan|ref #|paid|pending/i.test(label)) return;
 
-        const row = btn.closest('tr, .ledger-row, .expense-row, .expense-card, [data-row]');
-        if (!row) return;
+        const liveRows = findLiveDomBillRows();
+        const matchedRow = liveRows.find((r) => r.contains(target));
+        if (!matchedRow) return;
 
-        const cells = Array.from(row.querySelectorAll('td, .cell, .bill-name, .expense-name, h4, strong'));
-        const nameEl = cells.find((c) => {
-          const t = (c.textContent || '').trim();
-          return t.length > 1 && !/^₱[\d,]+/.test(t) && !/^(paid|pending|scheduled|upload|receipt)/i.test(t);
-        });
-        const name = nameEl ? nameEl.textContent.trim() : '';
-        if (!name) return;
+        const parsed = parseBillFromRow(matchedRow, 0);
+        if (!parsed) return;
 
         const monthKey = getActiveMonthKey();
         const { bills } = extractBills(monthKey);
-        const id = slugify(name, 0);
-        const matched = bills.find((b) => b.id === id || b.name.toLowerCase() === name.toLowerCase());
+        const matched = bills.find((b) => b.id === parsed.id || b.name.toLowerCase() === parsed.name.toLowerCase());
 
         lastUploadedBill = {
-          id: matched ? matched.id : id,
-          name: matched ? matched.name : name,
-          asked: matched ? matched.asked : 0,
+          id: matched ? matched.id : parsed.id,
+          name: matched ? matched.name : parsed.name,
+          asked: matched ? matched.asked : parsed.domAmt,
           ts: Date.now()
         };
       },
@@ -3105,7 +3157,6 @@
     );
   }
 
-  // Non-invasively wrap Tesseract.recognize so OCR results auto-feed the Excess Tracker
   function hookTesseractOcr() {
     const tess = window.Tesseract;
     if (!tess || typeof tess.recognize !== 'function' || tess.recognize.__v7Hooked) return;
@@ -3145,7 +3196,6 @@
     tess.recognize.__v7Hooked = true;
   }
 
-  // Extract bills (Asked vs. Actual) with automatic baseline locking & OCR detection
   function extractBills(monthKey) {
     const { obj } = findVaultState();
     const v7 = loadV7Store(monthKey);
@@ -3156,8 +3206,11 @@
     if (obj) {
       if (obj.months && typeof obj.months === 'object') {
         const keys = Object.keys(obj.months);
-        const chosen = obj.activeMonth || obj.currentMonth ||
-          keys.find((k) => monthKey.includes(k.toLowerCase())) || keys[keys.length - 1];
+        const chosen =
+          obj.activeMonth ||
+          obj.currentMonth ||
+          keys.find((k) => monthKey.includes(k.toLowerCase())) ||
+          keys[keys.length - 1];
         const m = obj.months[chosen] || {};
         rawItems = m.expenses || m.items || m.rows || [];
       } else {
@@ -3170,8 +3223,6 @@
         const name = String(item.name || item.title || item.label || `Bill ${idx + 1}`).trim();
         const id = String(item.id || slugify(name, idx));
         const ledgerAmount = Number(item.amount ?? item.cost ?? item.actual ?? 0) || 0;
-
-        // Check if receipt OCR or paid field already exists directly on the item object
         const itemOcrPaid = Number(
           item.ocrAmount ?? item.receiptAmount ?? item.paidAmount ?? item.actualPaid ?? 0
         ) || 0;
@@ -3179,9 +3230,10 @@
         const explicitAsked =
           item.dadRequest ?? item.dadAmount ?? item.requestAmount ?? item.budgeted ?? item.asked;
 
-        let inferredAsked = explicitAsked !== undefined && explicitAsked !== null && explicitAsked !== ''
-          ? Number(explicitAsked) || 0
-          : ledgerAmount;
+        let inferredAsked =
+          explicitAsked !== undefined && explicitAsked !== null && explicitAsked !== ''
+            ? Number(explicitAsked) || 0
+            : ledgerAmount;
 
         const itemBuffer = Number(item.buffer ?? item.rentBuffer ?? 0) || 0;
         if (inferredAsked === ledgerAmount && itemBuffer > 0) {
@@ -3190,7 +3242,6 @@
           inferredAsked = 25000;
         }
 
-        // Lock starting Asked amount once so later OCR edits to `amount` preserve the original Asked budget
         if (v7.askedBaseline[id] === undefined && inferredAsked > 0) {
           v7.askedBaseline[id] = round2(inferredAsked);
           baselineDirty = true;
@@ -3220,18 +3271,12 @@
         });
       });
     } else {
-      // Fallback: read rows directly from the Expense Ledger table in the DOM
-      const rows = Array.from(document.querySelectorAll('table tbody tr, .ledger-row, .expense-row'));
-      rows.forEach((row, idx) => {
-        const cells = Array.from(row.querySelectorAll('td, .cell'));
-        if (cells.length < 3) return;
-        const name = (cells[0].textContent || '').trim();
-        if (!name || /total/i.test(name)) return;
-        const amountCell = cells.find((c) => /₱[\d,]+/.test(c.textContent || ''));
-        if (!amountCell) return;
+      const domRows = findLiveDomBillRows();
+      domRows.forEach((row, idx) => {
+        const parsed = parseBillFromRow(row, idx);
+        if (!parsed) return;
+        const { id, name, domAmt } = parsed;
 
-        const id = slugify(name, idx);
-        const domAmt = parsePHP(amountCell.textContent);
         let inferredAsked = domAmt;
         let inferredActual = domAmt;
         if (/rent/i.test(name) && domAmt === 25000) inferredActual = 20000;
@@ -3263,46 +3308,56 @@
     if (baselineDirty) {
       saveV7Store(monthKey, v7, true);
     }
-
     return { bills, v7 };
   }
 
-  function readFinancialContext() {
-    let fundsReceived = 0;
-    const cards = Array.from(document.querySelectorAll('div, section, article'));
-    const fundsCard = cards.find((el) => {
-      if (el.children.length > 6 || el.closest('#' + PANEL_ID)) return false;
-      const txt = (el.textContent || '').trim();
-      return /^FUNDS AVAILABLE/i.test(txt) && txt.includes('₱');
+  function findMountTarget() {
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, div, span, p')).filter((el) => {
+      if (el.closest('#' + PANEL_ID)) return false;
+      const t = (el.textContent || '').trim();
+      return t.length < 70 && /(sister[- ]?in[- ]?law|sil\b.*payback|payback\s*\(sil\))/i.test(t);
     });
-    if (fundsCard) {
-      const valEl = Array.from(fundsCard.querySelectorAll('*')).find((el) =>
-        /^₱[\d,]+(\.\d+)?$/.test((el.textContent || '').trim())
-      );
-      if (valEl) fundsReceived = parsePHP(valEl.textContent);
+
+    for (const h of headings) {
+      let box = h.parentElement;
+      for (let depth = 0; depth < 4 && box && box !== document.body; depth++) {
+        if (box.textContent && box.textContent.includes('₱') && box.clientHeight > 60 && box.clientHeight < 900) {
+          return { container: box, mode: 'append', silCard: box };
+        }
+        box = box.parentElement;
+      }
     }
 
-    const silCard = cards.find((el) => {
-      if (el.closest('#' + PANEL_ID)) return false;
-      const txt = (el.textContent || '');
-      return /SISTER-IN-LAW PAYBACK/i.test(txt) && /Target:/i.test(txt) && el.querySelectorAll('section, article').length === 0;
-    });
+    const domRows = findLiveDomBillRows();
+    if (domRows.length > 0) {
+      const ledgerParent = domRows[0].parentElement;
+      const outerLedger =
+        ledgerParent?.closest('section, article, table')?.parentElement ||
+        ledgerParent?.parentElement ||
+        ledgerParent;
+      if (outerLedger) {
+        return { container: outerLedger, mode: 'after', silCard: null };
+      }
+    }
 
+    return { container: document.body, mode: 'append', silCard: null };
+  }
+
+  function readFinancialContext(silCard) {
     let silTarget = 11400;
     let silGiven = 1400;
     let silRemaining = 10000;
 
     if (silCard) {
       const txt = silCard.textContent || '';
-      const tMatch = txt.match(/Target:\s*₱([\d,]+(?:\.\d+)?)/i);
-      const gMatch = txt.match(/Given:\s*₱([\d,]+(?:\.\d+)?)/i);
-      const rMatch = txt.match(/Remaining:\s*₱([\d,]+(?:\.\d+)?)/i);
+      const tMatch = txt.match(/(?:Target|Goal|Total)\s*:?\s*₱([\d,]+(?:\.\d+)?)/i);
+      const gMatch = txt.match(/(?:Given|Paid|Returned)\s*:?\s*₱([\d,]+(?:\.\d+)?)/i);
+      const rMatch = txt.match(/(?:Remaining|Left|Balance)\s*:?\s*₱([\d,]+(?:\.\d+)?)/i);
       if (tMatch) silTarget = parsePHP(tMatch[1]);
       if (gMatch) silGiven = parsePHP(gMatch[1]);
       if (rMatch) silRemaining = parsePHP(rMatch[1]);
     }
-
-    return { fundsReceived, silCard, silTarget, silGiven, silRemaining };
+    return { silTarget, silGiven, silRemaining };
   }
 
   function recordSilSweep(monthKey, amount, note) {
@@ -3341,11 +3396,12 @@
     style.id = 'masa-v7-styles';
     style.textContent = `
       #${PANEL_ID} {
-        margin-top: 14px;
+        margin: 16px auto;
+        max-width: 1200px;
         padding: 14px 16px;
         border-radius: 12px;
-        background: linear-gradient(180deg, rgba(16, 32, 18, 0.85), rgba(10, 16, 11, 0.95));
-        border: 1px solid rgba(57, 255, 20, 0.25);
+        background: linear-gradient(180deg, rgba(16, 32, 18, 0.9), rgba(10, 16, 11, 0.96));
+        border: 1px solid rgba(57, 255, 20, 0.28);
         color: #e6f4e6;
         font-family: inherit;
         box-sizing: border-box;
@@ -3376,7 +3432,7 @@
       }
       #${PANEL_ID} .v7-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
         gap: 8px;
         margin-bottom: 12px;
       }
@@ -3435,15 +3491,12 @@
         border: 1px solid rgba(57, 255, 20, 0.4);
         background: rgba(57, 255, 20, 0.14);
         color: #39ff14;
-        transition: background 0.15s ease;
       }
-      #${PANEL_ID} .v7-btn:hover { background: rgba(57, 255, 20, 0.24); }
       #${PANEL_ID} .v7-btn.primary {
         background: #39ff14;
         color: #061206;
         border-color: #39ff14;
       }
-      #${PANEL_ID} .v7-btn.primary:hover { background: #52ff33; }
       #${PANEL_ID} .v7-btn.ghost {
         background: transparent;
         border-color: rgba(255, 255, 255, 0.18);
@@ -3468,7 +3521,7 @@
       #${PANEL_ID} .v7-editor.open { display: block; }
       #${PANEL_ID} .v7-ed-row {
         display: grid;
-        grid-template-columns: 1.4fr 1fr 1fr auto;
+        grid-template-columns: 1.5fr 1fr 1fr auto;
         gap: 6px;
         align-items: center;
         margin-bottom: 6px;
@@ -3499,12 +3552,23 @@
     if (isRenderingV7) return;
     hookTesseractOcr();
 
+    const lockVisible = Array.from(document.querySelectorAll('div, section')).some((el) => {
+      const style = window.getComputedStyle(el);
+      return (
+        style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        style.position === 'fixed' &&
+        /enter\s+pin|unlock\s+vault/i.test(el.textContent || '')
+      );
+    });
+    if (lockVisible) return;
+
     const monthKey = getActiveMonthKey();
     const { bills, v7 } = extractBills(monthKey);
     if (!bills.length) return;
 
-    const { fundsReceived, silCard, silTarget, silGiven } = readFinancialContext();
-    if (!silCard) return;
+    const mount = findMountTarget();
+    const { silTarget, silGiven } = readFinancialContext(mount.silCard);
 
     const totalAsked = round2(bills.reduce((s, b) => s + b.asked, 0));
     const totalSpent = round2(bills.reduce((s, b) => s + b.actual, 0));
@@ -3523,7 +3587,6 @@
       totalAsked,
       totalSpent,
       totalSwept,
-      fundsReceived,
       silTarget,
       silGiven,
       lastOcrNotice,
@@ -3543,7 +3606,11 @@
       if (!panel) {
         panel = document.createElement('div');
         panel.id = PANEL_ID;
-        silCard.appendChild(panel);
+        if (mount.mode === 'after' && mount.container && mount.container.parentNode) {
+          mount.container.parentNode.insertBefore(panel, mount.container.nextSibling);
+        } else if (mount.container) {
+          mount.container.appendChild(panel);
+        }
       }
 
       const diffBills = bills.filter((b) => Math.abs(b.surplus) >= 0.01);
@@ -3556,7 +3623,7 @@
                 }: ${b.surplus >= 0 ? '+' : ''}${fmtPHP(b.surplus)}</span>`
             )
             .join('')
-        : `<span class="v7-pill">Upload a receipt screenshot on any bill — OCR automatically compares Paid vs. Asked</span>`;
+        : `<span class="v7-pill">Upload a receipt screenshot on any bill — OCR compares Paid vs. Asked automatically</span>`;
 
       const sweepsHtml = sweeps.length
         ? `<div class="v7-sweeps">
@@ -3575,8 +3642,8 @@
           (b) => `
           <div class="v7-ed-row" data-bill-id="${b.id}">
             <span>${b.name}${b.fromOcr ? ' 🧾' : ''}</span>
-            <input type="number" step="0.01" class="v7-in-asked" value="${b.asked}" aria-label="Asked for ${b.name}" />
-            <input type="number" step="0.01" class="v7-in-actual" value="${b.actual}" aria-label="Actual for ${b.name}" />
+            <input type="number" step="0.01" class="v7-in-asked" value="${b.asked}" />
+            <input type="number" step="0.01" class="v7-in-actual" value="${b.actual}" />
             <span class="${b.surplus >= 0 ? 'v7-green' : 'v7-red'}" style="text-align:right;min-width:74px;">
               ${b.surplus >= 0 ? '+' : ''}${fmtPHP(b.surplus)}
             </span>
@@ -3641,7 +3708,6 @@
           Formula: <strong>Excess Remaining = (Total Asked ${fmtPHP(totalAsked)} − Total Spent ${fmtPHP(
         totalSpent
       )}) − Swept to SIL (${fmtPHP(totalSwept)})</strong>.
-          Uploading a receipt screenshot auto-captures the paid value against your original Asked budget; use <strong>Edit Asked vs. Spent</strong> anytime to fine-tune.
         </div>
 
         ${sweepsHtml}
@@ -3750,6 +3816,362 @@
     startV7();
   }
 })();
-    startV7();
+
+/* ==========================================================================
+   MASA VAULT — v6.1 PATCH: TRUE FULL-MONTH "REMAINING FROM DAD" MATH FIX
+   Syncs with v7.2 Asked baselines so actual bill savings (e.g. Meralco
+   ₱5,101.18 vs ₱7,000 asked) stay as buffer instead of shrinking Dad's balance.
+   Formula: Remaining From Dad = Max(0, Full-Month Asked - Total Received)
+   ========================================================================== */
+(function initMasaDadRemainingFixV6() {
+  if (window.__MASA_DAD_FIX_V6__) return;
+  window.__MASA_DAD_FIX_V6__ = true;
+
+  const V7_PANEL_ID = 'masa-v7-surplus-panel';
+  const V7_STORAGE_PREFIX = 'masa_surplus_v7_';
+
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+  const fmtPHP = (n) => {
+    const val = Math.max(0, round2(n));
+    const hasCents = Math.round(val * 100) % 100 !== 0;
+    return '₱' + val.toLocaleString('en-PH', {
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: 2
+    });
+  };
+
+  const parsePHP = (str) => {
+    if (typeof str === 'number') return Number.isFinite(str) ? str : 0;
+    const cleaned = String(str || '').replace(/[^0-9.-]/g, '');
+    const val = parseFloat(cleaned);
+    return Number.isFinite(val) ? val : 0;
+  };
+
+  function slugify(name, fallbackIdx) {
+    return (
+      String(name || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') || `bill_${fallbackIdx}`
+    );
+  }
+
+  function getActiveMonthKey() {
+    const activeTab = document.querySelector(
+      '[data-month].active, .month-tab.active, button[aria-selected="true"]'
+    );
+    const raw = activeTab
+      ? activeTab.dataset.month || activeTab.textContent || 'default'
+      : 'default';
+    return raw.replace(/active/i, '').trim().toLowerCase().replace(/\s+/g, '_') || 'default';
+  }
+
+  function getActiveMonthLabel() {
+    const activeTab = document.querySelector(
+      '[data-month].active, .month-tab.active, button[aria-selected="true"]'
+    );
+    return activeTab
+      ? (activeTab.textContent || activeTab.dataset.month || '').replace(/active/i, '').trim()
+      : 'Current Month';
+  }
+
+  function findVaultState() {
+    const candidates = [
+      window.vaultData,
+      window.appData,
+      window.budgetData,
+      window.state,
+      window.data,
+      window.DB
+    ].filter((obj) => obj && typeof obj === 'object');
+
+    for (const obj of candidates) {
+      if (obj.months || obj.expenses || obj.items || obj.transfers) return obj;
+    }
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || key.startsWith(V7_STORAGE_PREFIX) || /firebase/i.test(key)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw || raw[0] !== '{') continue;
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && (parsed.months || parsed.expenses || parsed.items || parsed.transfers)) {
+            return parsed;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function getV7Store(store, monthKey) {
+    if (store && store.surplusV7 && store.surplusV7[monthKey]) {
+      return store.surplusV7[monthKey];
+    }
+    try {
+      const raw = localStorage.getItem(V7_STORAGE_PREFIX + monthKey);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return null;
+  }
+
+  function getActiveMonthArrays(store, monthKey) {
+    if (!store) return { items: [], transfers: [] };
+
+    if (store.months && typeof store.months === 'object') {
+      const monthKeys = Object.keys(store.months);
+      let chosenKey = store.activeMonth || store.currentMonth;
+      if (!chosenKey || !store.months[chosenKey]) {
+        chosenKey =
+          monthKeys.find((k) => {
+            const m = store.months[k];
+            const label = String(m?.label || m?.name || k).toLowerCase().replace(/\s+/g, '_');
+            return monthKey && (label.includes(monthKey) || monthKey.includes(label));
+          }) || monthKeys[monthKeys.length - 1];
+      }
+      const mObj = store.months[chosenKey] || {};
+      return {
+        items: Array.isArray(mObj.expenses || mObj.items || mObj.rows)
+          ? mObj.expenses || mObj.items || mObj.rows
+          : [],
+        transfers: Array.isArray(mObj.transfers || mObj.inflows || mObj.funds)
+          ? mObj.transfers || mObj.inflows || mObj.funds
+          : []
+      };
+    }
+
+    return {
+      items: Array.isArray(store.expenses || store.items || store.rows)
+        ? store.expenses || store.items || store.rows
+        : [],
+      transfers: Array.isArray(store.transfers || store.inflows || store.funds)
+        ? store.transfers || store.inflows || store.funds
+        : []
+    };
+  }
+
+  function readV7PanelTotalAsked() {
+    const panel = document.getElementById(V7_PANEL_ID);
+    if (!panel) return 0;
+    const stats = Array.from(panel.querySelectorAll('.v7-stat'));
+    const askedStat = stats.find((s) => /total\s+asked/i.test(s.textContent || ''));
+    const valEl = askedStat?.querySelector('.v7-stat-val');
+    return valEl ? round2(parsePHP(valEl.textContent)) : 0;
+  }
+
+  function computeDadMetrics() {
+    const store = findVaultState();
+    const monthKey = getActiveMonthKey();
+    const v7 = getV7Store(store, monthKey);
+    const { items, transfers } = getActiveMonthArrays(store, monthKey);
+
+    let fullDadRequest = readV7PanelTotalAsked();
+
+    if (fullDadRequest <= 0 && items.length > 0) {
+      let sumAsked = 0;
+      items.forEach((item, idx) => {
+        const name = String(item.name || item.title || item.label || `Bill ${idx + 1}`).trim();
+        const id = String(item.id || slugify(name, idx));
+        const actual = Number(item.amount ?? item.cost ?? item.actual ?? 0) || 0;
+
+        const v7OverrideAsked = v7?.overrides?.[id]?.asked;
+        const v7BaseAsked = v7?.askedBaseline?.[id];
+
+        let dadAmt;
+        if (v7OverrideAsked !== undefined && v7OverrideAsked !== null) {
+          dadAmt = Number(v7OverrideAsked) || 0;
+        } else if (v7BaseAsked !== undefined && v7BaseAsked !== null) {
+          dadAmt = Number(v7BaseAsked) || 0;
+        } else {
+          const explicitDad =
+            item.dadRequest ?? item.dadAmount ?? item.requestAmount ?? item.budgeted ?? item.asked;
+          dadAmt =
+            explicitDad !== undefined && explicitDad !== null && explicitDad !== ''
+              ? Number(explicitDad) || 0
+              : actual;
+
+          const itemBuffer = Number(item.buffer ?? item.rentBuffer ?? 0) || 0;
+          if (dadAmt === actual && itemBuffer > 0) {
+            dadAmt = actual + itemBuffer;
+          } else if (dadAmt === actual && /rent/i.test(name) && actual === 20000) {
+            dadAmt = actual + (Number(store?.rentBuffer) > 0 ? Number(store.rentBuffer) : 5000);
+          }
+        }
+        sumAsked += dadAmt;
+      });
+      fullDadRequest = round2(sumAsked);
+    }
+
+    const allCards = Array.from(document.querySelectorAll('div, section, article')).filter(
+      (el) => !el.closest('#' + V7_PANEL_ID)
+    );
+
+    if (fullDadRequest <= 0) {
+      const budgetCard = allCards.find((el) => {
+        if (el.children.length > 6) return false;
+        const txt = (el.textContent || '').trim();
+        return /^TOTAL MONTH BUDGET/i.test(txt) && txt.includes('₱');
+      });
+      if (budgetCard) {
+        const amtEl = Array.from(budgetCard.querySelectorAll('*')).find((el) =>
+          /^₱[\d,]+(?:\.\d+)?$/.test((el.textContent || '').trim())
+        );
+        const domBudget = amtEl ? parsePHP(amtEl.textContent) : 0;
+        if (domBudget > 0) {
+          const has20kRent = Array.from(document.querySelectorAll('tr, .ledger-row, .expense-row, .expense-card')).some(
+            (r) => /rent/i.test(r.textContent || '') && /20,000/.test(r.textContent || '')
+          );
+          fullDadRequest = round2(domBudget + (has20kRent ? 5000 : 0));
+        }
+      }
+    }
+
+    let domFunds = 0;
+    const fundsCard = allCards.find((el) => {
+      if (el.children.length > 6) return false;
+      const txt = (el.textContent || '').trim();
+      return /^FUNDS AVAILABLE/i.test(txt) && txt.includes('₱');
+    });
+    if (fundsCard) {
+      const amtEl = Array.from(fundsCard.querySelectorAll('*')).find((el) =>
+        /^₱[\d,]+(?:\.\d+)?$/.test((el.textContent || '').trim())
+      );
+      if (amtEl) domFunds = round2(parsePHP(amtEl.textContent));
+    }
+
+    const arrayFunds = round2(
+      transfers.reduce((sum, t) => sum + (Number(t.amount ?? t.php ?? t.value ?? 0) || 0), 0)
+    );
+    const totalReceived = transfers.length > 0 ? Math.max(arrayFunds, domFunds) : domFunds;
+    const remainingFromDad = round2(Math.max(0, fullDadRequest - totalReceived));
+
+    return { fullDadRequest, totalReceived, remainingFromDad };
+  }
+
+  let isPatching = false;
+  function applyDadCardFix() {
+    if (isPatching) return;
+    const metrics = computeDadMetrics();
+    if (metrics.fullDadRequest <= 0) return;
+
+    const cards = Array.from(document.querySelectorAll('div, section, article')).filter(
+      (el) => !el.closest('#' + V7_PANEL_ID)
+    );
+    const dadCard = cards.find((el) => {
+      if (el.children.length > 6) return false;
+      const txt = (el.textContent || '').trim();
+      return /^REMAINING FROM DAD/i.test(txt) && txt.includes('₱');
+    });
+    if (!dadCard) return;
+
+    isPatching = true;
+    try {
+      const leafEls = Array.from(dadCard.querySelectorAll('*')).filter(
+        (el) => el.children.length === 0 && (el.textContent || '').trim().length > 0
+      );
+
+      const valueEl = leafEls.find((el) => /^₱[\d,]+(?:\.\d+)?$/.test(el.textContent.trim()));
+      const targetVal = fmtPHP(metrics.remainingFromDad);
+      if (valueEl && valueEl.textContent.trim() !== targetVal) {
+        valueEl.textContent = targetVal;
+      }
+
+      const subEl = leafEls.find(
+        (el) => el !== valueEl && !/^REMAINING FROM DAD$/i.test(el.textContent.trim()) && el.textContent.includes('₱')
+      );
+      if (subEl) {
+        const targetSub =
+          metrics.remainingFromDad === 0 && metrics.totalReceived > 0
+            ? `${fmtPHP(metrics.fullDadRequest)} asked − ${fmtPHP(metrics.totalReceived)} received · Settled ✓`
+            : `${fmtPHP(metrics.fullDadRequest)} asked − ${fmtPHP(metrics.totalReceived)} received`;
+        if (subEl.textContent.trim() !== targetSub) {
+          subEl.textContent = targetSub;
+        }
+      }
+    } finally {
+      isPatching = false;
+    }
+  }
+
+  function hookClipboardAndShareCard() {
+    if (typeof window.copyPendingRequest === 'function' && !window.copyPendingRequest.__v6Wrapped) {
+      const origCopy = window.copyPendingRequest;
+      window.copyPendingRequest = function (...args) {
+        const m = computeDadMetrics();
+        const res = origCopy.apply(this, args);
+        if (m.fullDadRequest > 0 && navigator.clipboard && navigator.clipboard.writeText) {
+          setTimeout(() => {
+            navigator.clipboard
+              .readText()
+              .then((existing) => {
+                if (!existing) {
+                  navigator.clipboard.writeText(
+                    [
+                      `MASA BUDGET SUMMARY (${getActiveMonthLabel()})`,
+                      `• Full Month Request: ${fmtPHP(m.fullDadRequest)}`,
+                      `• Received So Far: ${fmtPHP(m.totalReceived)}`,
+                      `• Remaining From Dad: ${fmtPHP(m.remainingFromDad)}`
+                    ].join('\n')
+                  );
+                  return;
+                }
+                const updated = existing
+                  .replace(
+                    /Remaining(?:\s+From\s+Dad|\s+Balance)?\s*:\s*₱[\d,]+(?:\.\d+)?/i,
+                    `Remaining From Dad: ${fmtPHP(m.remainingFromDad)}`
+                  )
+                  .replace(
+                    /Total\s+Pending\s*:\s*₱[\d,]+(?:\.\d+)?/i,
+                    `Remaining From Dad: ${fmtPHP(m.remainingFromDad)} (${fmtPHP(m.fullDadRequest)} asked − ${fmtPHP(m.totalReceived)} received)`
+                  );
+                if (updated !== existing) {
+                  navigator.clipboard.writeText(updated);
+                }
+              })
+              .catch(() => {});
+          }, 60);
+        }
+        return res;
+      };
+      window.copyPendingRequest.__v6Wrapped = true;
+    }
+
+    if (!CanvasRenderingContext2D.prototype.__v6FillTextHooked) {
+      const origFillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+        let out = text;
+        if (typeof text === 'string' && /^₱0(?:\.00)?$/.test(text.trim())) {
+          const m = computeDadMetrics();
+          if (this.canvas && this.canvas.width >= 600 && m.totalReceived > 0 && m.remainingFromDad > 0) {
+            out = fmtPHP(m.remainingFromDad);
+          }
+        }
+        return origFillText.call(this, out, x, y, maxWidth);
+      };
+      CanvasRenderingContext2D.prototype.__v6FillTextHooked = true;
+    }
+  }
+
+  const observer = new MutationObserver(() => {
+    applyDadCardFix();
+    hookClipboardAndShareCard();
+  });
+
+  function startV6() {
+    applyDadCardFix();
+    hookClipboardAndShareCard();
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+    setInterval(applyDadCardFix, 1500);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startV6);
+  } else {
+    startV6();
   }
 })();
