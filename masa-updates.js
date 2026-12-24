@@ -5818,12 +5818,10 @@
   }
 })();
 /* ==========================================================================
-   MASA VAULT — v9 PATCH: 1 GB SHARDED RECEIPT STORAGE + CLEAN SETTINGS MODAL
+   MASA VAULT — v9.1 PATCH: 1 GB SHARDED RECEIPT STORAGE + CLEAN SETTINGS
+   Fix over v9: Eliminates MutationObserver loop (250ms debounce, signature
+   check, and skips hidden modals so lock screen & dashboard stay instant).
    Preserves 100% of existing v5 sync, v6.1 Dad math, v7.4 OCR, and v8 Calories.
-   1. Shards base64 receipt photos into separate Firestore docs (`masa_receipts`)
-      to unlock Firestore's full 1 GB free tier instead of the 1 MB single-doc cap.
-   2. Auto-hydrates sharded receipt thumbnails from IndexedDB / Firestore on load.
-   3. Cleans redundant one-time Firebase setup clutter from Settings while online.
    ========================================================================== */
 (function initMasaStorageAndSettingsV9() {
   if (window.__MASA_V9_STORAGE_CLEANUP__) return;
@@ -5839,12 +5837,11 @@
   let showAdvancedSetup = false;
   let isShardingNow = false;
   let shardStatusMsg = '';
+  let isRunningPass = false;
+  let debounceTimer = null;
   const memoryShardCache = new Map();
   const inFlightFetches = new Map();
 
-  // --------------------------------------------------------------------------
-  // A. IndexedDB Local Cache for Instant 0ms Sharded Photo Hydration
-  // --------------------------------------------------------------------------
   function openShardDb() {
     return new Promise((resolve, reject) => {
       if (!window.indexedDB) return reject(new Error('No IndexedDB'));
@@ -5897,7 +5894,7 @@
       const raw = localStorage.getItem(SHARD_META_KEY);
       if (raw) return JSON.parse(raw);
     } catch (_) {}
-    return { shards: {} }; // { shardId: byteLength }
+    return { shards: {} };
   }
 
   function saveShardMeta(meta) {
@@ -5907,8 +5904,7 @@
   }
 
   function extractShardId(src) {
-    if (!src || typeof src !== 'string') return null;
-    if (!src.includes('data-masa-shard')) return null;
+    if (!src || typeof src !== 'string' || !src.includes('data-masa-shard')) return null;
     let decoded = src;
     try { decoded = decodeURIComponent(src); } catch (_) {}
     const m = decoded.match(/data-masa-shard=["']?([a-zA-Z0-9_-]+)/);
@@ -5932,13 +5928,9 @@
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
   }
 
-  // --------------------------------------------------------------------------
-  // B. Read Existing Firebase Config & Anonymous Auth Token (Zero Extra Keys)
-  // --------------------------------------------------------------------------
   async function getFirebaseAuthSession() {
     let authUser = null;
 
-    // 1. Read Firebase Auth session from firebaseLocalStorageDb (SDK v9+ / v10+)
     if (window.indexedDB) {
       try {
         authUser = await new Promise((resolve) => {
@@ -5972,7 +5964,6 @@
       } catch (_) {}
     }
 
-    // 2. Fallback: localStorage firebase:authUser:*
     if (!authUser) {
       try {
         for (let i = 0; i < localStorage.length; i++) {
@@ -5988,7 +5979,6 @@
       } catch (_) {}
     }
 
-    // Discover projectId & vaultId from localStorage / window / masa-updates.js
     let projectId = window.firebase?.apps?.[0]?.options?.projectId || '';
     let apiKey = authUser?.apiKey || window.firebase?.apps?.[0]?.options?.apiKey || '';
     let vaultId = 'masa-personal-vault';
@@ -6027,7 +6017,6 @@
     const exp = Number(authUser?.stsTokenManager?.expirationTime || 0);
     const refreshToken = authUser?.stsTokenManager?.refreshToken || '';
 
-    // Refresh expired Anonymous Auth token automatically using Token Service API
     if (refreshToken && apiKey && (!token || (exp > 0 && Date.now() > exp - 60000))) {
       try {
         const resp = await fetch(
@@ -6083,7 +6072,6 @@
   async function fetchShardFromFirestore(shardId) {
     const cached = await idbGetShard(shardId);
     if (cached) return cached;
-
     if (inFlightFetches.has(shardId)) return inFlightFetches.get(shardId);
 
     const job = (async () => {
@@ -6118,9 +6106,8 @@
     return job;
   }
 
-  // Hydrate any <img src="...data-masa-shard=..."> anywhere in the app
   function hydrateShardedImages() {
-    const imgs = document.querySelectorAll('img');
+    const imgs = document.querySelectorAll('img[src*="data-masa-shard"]');
     imgs.forEach((img) => {
       const rawSrc = img.getAttribute('src') || img.src || '';
       const shardId = extractShardId(rawSrc);
@@ -6136,9 +6123,6 @@
     });
   }
 
-  // --------------------------------------------------------------------------
-  // C. Offload Embedded Receipt Photos From Main 1 MB Doc -> 1 GB Shards
-  // --------------------------------------------------------------------------
   function findLargeInlineImages(node, outList, visited) {
     if (!node || typeof node !== 'object' || visited.has(node)) return;
     visited.add(node);
@@ -6185,7 +6169,7 @@
     if (isShardingNow) return;
     isShardingNow = true;
     shardStatusMsg = 'Connecting to Firebase 1 GB shard storage...';
-    enhanceReceiptGalleryMeter();
+    enhanceReceiptGalleryMeter(true);
 
     try {
       const session = await getFirebaseAuthSession();
@@ -6194,7 +6178,7 @@
         return;
       }
 
-      const targets = []; // { storageKey, parsedObj, refs: [] }
+      const targets = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (!key || key === SHARD_META_KEY || /firebase/i.test(key)) continue;
@@ -6208,7 +6192,6 @@
         } catch (_) {}
       }
 
-      // Also check exposed window state objects
       const winRefs = [];
       [window.vaultData, window.appData, window.budgetData, window.state, window.data]
         .filter((o) => o && typeof o === 'object')
@@ -6220,17 +6203,17 @@
         return;
       }
 
-      // Deduplicate uploads by content hash
       const uniqueMap = new Map();
+      const prefix = session.vaultId.replace(/[^a-z0-9]/gi, '').slice(0, 12);
       targets.forEach((t) =>
         t.refs.forEach((r) => {
-          const sid = `sh_${session.vaultId.replace(/[^a-z0-9]/gi, '').slice(0, 12)}_${hashString(r.dataUrl)}`;
+          const sid = `sh_${prefix}_${hashString(r.dataUrl)}`;
           if (!uniqueMap.has(sid)) uniqueMap.set(sid, r.dataUrl);
           r.shardId = sid;
         })
       );
       winRefs.forEach((r) => {
-        const sid = `sh_${session.vaultId.replace(/[^a-z0-9]/gi, '').slice(0, 12)}_${hashString(r.dataUrl)}`;
+        const sid = `sh_${prefix}_${hashString(r.dataUrl)}`;
         if (!uniqueMap.has(sid)) uniqueMap.set(sid, r.dataUrl);
         r.shardId = sid;
       });
@@ -6242,7 +6225,7 @@
       for (let i = 0; i < entries.length; i++) {
         const [shardId, dataUrl] = entries[i];
         shardStatusMsg = `Uploading receipt ${i + 1}/${entries.length} to 1 GB cloud shards...`;
-        enhanceReceiptGalleryMeter();
+        enhanceReceiptGalleryMeter(true);
         await uploadShardToFirestore(shardId, dataUrl, session);
         meta.shards[shardId] = dataUrl.length;
         savedBytes += dataUrl.length;
@@ -6250,11 +6233,8 @@
 
       saveShardMeta(meta);
 
-      // Only AFTER all cloud uploads returned 200 OK, shrink local/memory pointers
       targets.forEach((t) => {
-        t.refs.forEach((r) => {
-          r.parent[r.key] = makeShardPointer(r.shardId);
-        });
+        t.refs.forEach((r) => { r.parent[r.key] = makeShardPointer(r.shardId); });
         localStorage.setItem(t.storageKey, JSON.stringify(t.parsedObj));
       });
       winRefs.forEach((r) => {
@@ -6267,7 +6247,7 @@
         ? `Moved ${entries.length} photo${entries.length > 1 ? 's' : ''} (~${kbFreed} KB) to 1 GB cloud shards & synced ✓`
         : `Moved ${entries.length} photo${entries.length > 1 ? 's' : ''} (~${kbFreed} KB) to 1 GB cloud shards ✓ Reloading...`;
 
-      enhanceReceiptGalleryMeter();
+      enhanceReceiptGalleryMeter(true);
       hydrateShardedImages();
 
       if (!pushed) {
@@ -6277,21 +6257,29 @@
       shardStatusMsg = `Shard upload paused: ${err?.message || 'Unknown error'} (your original photos are untouched).`;
     } finally {
       isShardingNow = false;
-      enhanceReceiptGalleryMeter();
+      enhanceReceiptGalleryMeter(true);
     }
   }
 
-  // Upgrade the "CLOUD VAULT STORAGE" meter inside ALL STORED PROOFS
-  function enhanceReceiptGalleryMeter() {
+  function enhanceReceiptGalleryMeter(forceUpdate) {
     const meterHeading = Array.from(document.querySelectorAll('div, span, p, h3, h4')).find(
-      (el) => el.children.length === 0 && /^CLOUD VAULT STORAGE$/i.test((el.textContent || '').trim())
+      (el) => el.children.length === 0 && el.offsetParent !== null && /^CLOUD VAULT STORAGE$/i.test((el.textContent || '').trim())
     );
     if (!meterHeading) return;
 
     const meterBox = meterHeading.closest('div')?.parentElement || meterHeading.parentElement;
     if (!meterBox) return;
 
+    const meta = loadShardMeta();
+    const shardValues = Object.values(meta.shards || {});
+    const shardCount = shardValues.length;
+    const shardKB = Math.round(shardValues.reduce((s, n) => s + (Number(n) || 0), 0) / 1024);
+    const shardMB = (shardKB / 1024).toFixed(2);
+    const sig = `${shardCount}|${shardKB}|${isShardingNow}|${shardStatusMsg}`;
+
     let v9Bar = meterBox.querySelector('#masa-v9-shard-bar');
+    if (v9Bar && !forceUpdate && v9Bar.dataset.sig === sig) return;
+
     if (!v9Bar) {
       v9Bar = document.createElement('div');
       v9Bar.id = 'masa-v9-shard-bar';
@@ -6300,12 +6288,7 @@
       meterBox.appendChild(v9Bar);
     }
 
-    const meta = loadShardMeta();
-    const shardValues = Object.values(meta.shards || {});
-    const shardCount = shardValues.length;
-    const shardKB = Math.round(shardValues.reduce((s, n) => s + (Number(n) || 0), 0) / 1024);
-    const shardMB = (shardKB / 1024).toFixed(2);
-
+    v9Bar.dataset.sig = sig;
     v9Bar.innerHTML = `
       <div>
         <strong style="color:#39ff14;">1 GB Sharded Photo Vault:</strong>
@@ -6320,16 +6303,16 @@
     v9Bar.querySelector('#masa-v9-offload-btn')?.addEventListener('click', offloadAllReceiptsTo1GBShards);
   }
 
-  // --------------------------------------------------------------------------
-  // D. Clean Up "GO 100% ONLINE & PIN SETTINGS" When Already Connected
-  // --------------------------------------------------------------------------
+  function setDisplayIfChanged(el, val) {
+    if (el && el.style.display !== val) el.style.display = val;
+  }
+
   function cleanOnlineSettingsModal() {
     const syncHeading = Array.from(document.querySelectorAll('div, span, h2, h3, h4, p')).find(
-      (el) => el.children.length === 0 && /^100% ONLINE REAL-TIME CLOUD SYNC$/i.test((el.textContent || '').trim())
+      (el) => el.children.length === 0 && el.offsetParent !== null && /^100% ONLINE REAL-TIME CLOUD SYNC$/i.test((el.textContent || '').trim())
     );
     if (!syncHeading) return;
 
-    // Locate the sync card container
     let syncCard = syncHeading.parentElement;
     for (let i = 0; i < 4 && syncCard && syncCard !== document.body; i++) {
       if ((syncCard.textContent || '').includes('VAULT ROOM ID')) break;
@@ -6337,7 +6320,6 @@
     }
     if (!syncCard || syncCard === document.body) return;
 
-    // Fix literal "(&gear;)" typo if present anywhere in the setup guide
     Array.from(syncCard.querySelectorAll('*')).forEach((el) => {
       if (el.children.length === 0 && el.textContent && el.textContent.includes('(&gear;)')) {
         el.textContent = el.textContent.replace('(&gear;)', '(⚙)');
@@ -6345,53 +6327,52 @@
     });
 
     const isConnected = /100%\s*Online\s*·/i.test(syncCard.textContent || '');
-    const hideClutter = isConnected && !showAdvancedSetup;
+    const hideVal = isConnected && !showAdvancedSetup ? 'none' : '';
 
-    // 1. Intro setup blurb ("Connect a free Firebase Firestore project once...")
     Array.from(syncCard.querySelectorAll('p, div')).forEach((el) => {
       if (el === syncCard) return;
       const t = (el.textContent || '').trim();
       if (/^Connect a free Firebase Firestore project once/i.test(t) && t.length < 240) {
-        el.style.display = hideClutter ? 'none' : '';
+        setDisplayIfChanged(el, hideVal);
       }
     });
 
-    // 2. FIREBASE WEB CONFIG label + textarea
     const textarea = syncCard.querySelector('textarea');
     if (textarea) {
-      textarea.style.display = hideClutter ? 'none' : '';
+      setDisplayIfChanged(textarea, hideVal);
       const prev = textarea.previousElementSibling;
       if (prev && /FIREBASE WEB CONFIG/i.test(prev.textContent || '')) {
-        prev.style.display = hideClutter ? 'none' : '';
+        setDisplayIfChanged(prev, hideVal);
       }
-      // If label + textarea are wrapped together
-      if (textarea.parentElement && textarea.parentElement !== syncCard && /FIREBASE WEB CONFIG/i.test(textarea.parentElement.textContent || '') && textarea.parentElement.querySelectorAll('input').length === 0) {
-        textarea.parentElement.style.display = hideClutter ? 'none' : '';
+      if (
+        textarea.parentElement &&
+        textarea.parentElement !== syncCard &&
+        /FIREBASE WEB CONFIG/i.test(textarea.parentElement.textContent || '') &&
+        textarea.parentElement.querySelectorAll('input').length === 0
+      ) {
+        setDisplayIfChanged(textarea.parentElement, hideVal);
       }
     }
 
-    // 3. Redundant buttons ("Connect & Go Online" and "Copy Synced Device Link")
     let disconnectBtn = null;
     Array.from(syncCard.querySelectorAll('button')).forEach((btn) => {
       if (btn.id === 'masa-v9-toggle-setup') return;
       const t = (btn.textContent || '').trim();
       if (/^Connect\s*&\s*Go\s*Online$/i.test(t) || /^Copy\s*Synced\s*Device\s*Link$/i.test(t)) {
-        btn.style.display = hideClutter ? 'none' : '';
+        setDisplayIfChanged(btn, hideVal);
       } else if (/^Disconnect$/i.test(t)) {
         disconnectBtn = btn;
       }
     });
 
-    // 4. 5-step setup tutorial ("How to make your sheet 100% online in 60 seconds")
     Array.from(syncCard.querySelectorAll('details, div, section')).forEach((el) => {
       if (el === syncCard) return;
       const t = (el.textContent || '').trim();
       if (/How to make your sheet 100% online in 60 seconds/i.test(t) && !t.includes('VAULT ROOM ID')) {
-        el.style.display = hideClutter ? 'none' : '';
+        setDisplayIfChanged(el, hideVal);
       }
     });
 
-    // 5. Add a subtle "Show Setup" toggle next to Disconnect so nothing is permanently lost
     if (disconnectBtn && isConnected) {
       let toggleBtn = syncCard.querySelector('#masa-v9-toggle-setup');
       if (!toggleBtn) {
@@ -6406,19 +6387,37 @@
         });
         disconnectBtn.parentElement?.appendChild(toggleBtn);
       }
-      toggleBtn.style.display = '';
-      toggleBtn.textContent = showAdvancedSetup ? 'Hide Setup' : 'Advanced Setup';
+      setDisplayIfChanged(toggleBtn, '');
+      const desiredLabel = showAdvancedSetup ? 'Hide Setup' : 'Advanced Setup';
+      if (toggleBtn.textContent !== desiredLabel) toggleBtn.textContent = desiredLabel;
     }
   }
 
   function runV9Pass() {
-    hydrateShardedImages();
-    enhanceReceiptGalleryMeter();
-    cleanOnlineSettingsModal();
+    if (isRunningPass) return;
+    isRunningPass = true;
+    try {
+      hydrateShardedImages();
+      enhanceReceiptGalleryMeter(false);
+      cleanOnlineSettingsModal();
+    } finally {
+      isRunningPass = false;
+    }
   }
 
-  const observer = new MutationObserver(() => {
-    runV9Pass();
+  function scheduleV9Pass() {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(runV9Pass, 250);
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    const insideOwn = mutations.every(
+      (m) =>
+        m.target &&
+        m.target.closest &&
+        (m.target.closest('#masa-v9-shard-bar') || m.target.closest('#masa-v9-toggle-setup'))
+    );
+    if (!insideOwn) scheduleV9Pass();
   });
 
   function startV9() {
@@ -6426,7 +6425,7 @@
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true });
     }
-    setInterval(runV9Pass, 1500);
+    setInterval(runV9Pass, 2500);
   }
 
   if (document.readyState === 'loading') {
