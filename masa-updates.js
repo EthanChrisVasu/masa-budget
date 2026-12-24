@@ -4649,28 +4649,20 @@
   }
 })();
 /* ==========================================================================
-   MASA VAULT — v10 UNIFIED UPDATE
+   MASA VAULT — v10.1 PATCH: CLEANUP + SETTINGS + 1 GB SHARDS (NO CALORIE TRACKER)
    Preserves 100% of v5 sync, v6.1 Dad math, and v7.4 Ledger Excess OCR.
-   Includes:
-   1. Shared Firebase Auth & Room Session helper (zero MutationObserver loops)
-   2. Inbuilt Calorie & PH Barcode Tracker with LIVE Phone <-> PC Firestore Sync
-      (collection: `masa_calories/{vaultId}` with smart cross-device merging)
-   3. Removes unused "PARTIAL PAYMENTS & RUNNING BALANCE" card completely
-   4. Cleans "GO 100% ONLINE & PIN SETTINGS" modal behind "Advanced Setup"
-   5. 1 GB Sharded Receipt Storage (`masa_receipts`) + IndexedDB thumbnail cache
-   6. Bottom-left "v10 ✓" badge (tap to clear stale PWA cache & pull updates)
+   - Completely removes the Calorie & PH Barcode Tracker feature
+   - Hides the unused "PARTIAL PAYMENTS & RUNNING BALANCE" card
+   - Cleans "GO 100% ONLINE & PIN SETTINGS" modal behind "Advanced Setup"
+   - Keeps 1 GB Sharded Receipt Storage (`masa_receipts`) + IndexedDB cache
+   - Bottom-left "v10.1 ✓" pill (tap to clear stale PWA cache & pull updates)
    ========================================================================== */
-(function initMasaUnifiedV10() {
-  if (window.__MASA_UNIFIED_V10__) return;
-  window.__MASA_UNIFIED_V10__ = true;
+(function initMasaCleanupV101() {
+  if (window.__MASA_CLEANUP_V101__) return;
+  window.__MASA_CLEANUP_V101__ = true;
 
-  const HIDDEN_CLASS = 'masa-v10-hidden';
-  const BADGE_ID = 'masa-v10-live-badge';
-  const SECTION_ID = 'masa-v10-calorie-section';
-  const SCANNER_EL_ID = 'masa-v10-qr-reader';
-
-  const CAL_STORAGE_KEY = 'masa_calorie_vault_v8'; // Reuses existing phone logs automatically
-  const CAL_COLLECTION = 'masa_calories';
+  const HIDDEN_CLASS = 'masa-v101-hidden';
+  const BADGE_ID = 'masa-v101-live-badge';
   const SHARD_COLLECTION = 'masa_receipts';
   const SHARD_PREFIX = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" data-masa-shard="';
   const SHARD_SUFFIX = '"></svg>';
@@ -4678,77 +4670,40 @@
   const IDB_STORE = 'shards';
   const SHARD_META_KEY = 'masa_shard_meta_v9';
 
-  const PH_QUICK_STAPLES = [
-    { name: 'White Rice (1 cup cooked)', cal: 205, p: 4.3, c: 44.5, f: 0.4, serving: '1 cup (158g)' },
-    { name: 'Boiled Egg (1 large)', cal: 78, p: 6.3, c: 0.6, f: 5.3, serving: '1 egg' },
-    { name: 'Chicken Breast (100g cooked)', cal: 165, p: 31, c: 0, f: 3.6, serving: '100g' },
-    { name: 'Rolled Oats (50g dry)', cal: 190, p: 6.5, c: 34, f: 3.5, serving: '50g' },
-    { name: 'Century Tuna Flakes in Oil (1 can)', cal: 220, p: 24, c: 2, f: 13, serving: '155g can' },
-    { name: 'Samyang Buldak Carbonara (1 pack)', cal: 550, p: 8, c: 84, f: 20, serving: '130g pack' }
-  ];
-
-  // Shared Firebase session cache
   let cachedProjectInfo = null;
-
-  // Calorie tracker state
-  let activeDate = getLocalDateStr(new Date());
-  let isCollapsed = false;
-  let activeChipTab = 'staples';
-  let scannerInstance = null;
-  let isScannerRunning = false;
-  let scanCooldown = false;
-  let toastMsg = '';
-  let lastLoggedEntryId = null;
-  let pendingUnknownBarcode = null;
-  let previewItem = null;
-  let searchResults = [];
-  let isSearching = false;
-  let calSyncState = 'Connecting...'; // 'Synced' | 'Syncing...' | 'Local only' | error
-  let calSyncedRoom = '';
-  let isCalSyncing = false;
-  let deferredCalRender = false;
-
-  // Storage & settings state
   let showAdvancedSetup = false;
   let isShardingNow = false;
   let shardStatusMsg = '';
   const memoryShardCache = new Map();
   const inFlightFetches = new Map();
 
-  // --------------------------------------------------------------------------
-  // 0. General Utilities
-  // --------------------------------------------------------------------------
-  const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
-
-  function getLocalDateStr(d) {
-    const dt = d instanceof Date ? d : new Date(d);
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  }
-
-  function shiftDate(dateStr, deltaDays) {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    return getLocalDateStr(new Date(y, m - 1, d + deltaDays));
-  }
-
-  function formatDisplayDate(dateStr) {
-    const today = getLocalDateStr(new Date());
-    if (dateStr === today) return 'Today';
-    if (dateStr === shiftDate(today, -1)) return 'Yesterday';
-    const [y, m, d] = dateStr.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  }
-
-  function formatShortDay(dateStr) {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' });
-  }
-
-  function escHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function injectStyles() {
+    if (document.getElementById('masa-v101-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'masa-v101-styles';
+    style.textContent = `
+      .${HIDDEN_CLASS} { display: none !important; }
+      #${BADGE_ID} {
+        position: fixed;
+        left: 14px;
+        bottom: 14px;
+        z-index: 99950;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: rgba(8, 16, 10, 0.9);
+        border: 1px solid rgba(57, 255, 20, 0.35);
+        color: #39ff14;
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        opacity: 0.8;
+        transition: opacity 0.15s ease, border-color 0.15s ease;
+      }
+      #${BADGE_ID}:hover { opacity: 1; border-color: #39ff14; }
+    `;
+    document.head.appendChild(style);
   }
 
   function setHidden(el, shouldHide) {
@@ -4766,24 +4721,22 @@
     return rect.width > 0 && rect.height > 0;
   }
 
-  function isLockScreenVisible() {
-    const nodes = document.querySelectorAll('div, section');
-    for (let i = 0; i < nodes.length; i++) {
-      const el = nodes[i];
-      if (el.id === SECTION_ID) continue;
-      const st = window.getComputedStyle(el);
-      if (st.position === 'fixed' && st.display !== 'none' && st.visibility !== 'hidden') {
-        if (/vault\s+locked|enter\s+pin|unlock\s+vault/i.test(el.textContent || '')) return true;
-      }
-    }
-    return false;
+  function removeLegacyCalorieNodes() {
+    [
+      'masa-v10-calorie-section',
+      'masa-v82-calorie-section',
+      'masa-v8-cal-fab',
+      'masa-v8-cal-drawer'
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
   }
 
   // --------------------------------------------------------------------------
   // 1. Shared Firebase Session & Active Room Discovery
   // --------------------------------------------------------------------------
   function detectActiveVaultRoomId() {
-    // 1. Check live DOM online badge ("100% Online · masa-personal-vault")
     const badges = document.querySelectorAll('span, div, button');
     for (let i = 0; i < badges.length; i++) {
       const el = badges[i];
@@ -4793,15 +4746,12 @@
       if (m) return m[1];
     }
 
-    // 2. Check VAULT ROOM ID input field in Settings modal
     const inputs = document.querySelectorAll('input[type="text"], input:not([type])');
     for (let i = 0; i < inputs.length; i++) {
-      const inp = inputs[i];
-      const val = (inp.value || '').trim();
+      const val = (inputs[i].value || '').trim();
       if (/^masa-[a-z0-9_-]{3,50}$/i.test(val)) return val;
     }
 
-    // 3. Check localStorage keys for saved room/vault ID
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -4891,7 +4841,6 @@
         }
       } catch (_) {}
 
-      // Fallback: inspect loaded scripts/HTML for embedded Firebase config
       if (!projectId || !apiKey) {
         const sources = ['./masa-updates.js', './index.html'];
         for (const srcUrl of sources) {
@@ -4942,1290 +4891,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 2. Calorie Store + Real-Time Cross-Device Firestore Sync (Phone <-> PC)
-  // --------------------------------------------------------------------------
-  function normalizeCalStore(raw) {
-    const data = raw && typeof raw === 'object' ? { ...raw } : {};
-    if (!data.goals || typeof data.goals !== 'object') {
-      data.goals = { cal: 2000, p: 130, c: 220, f: 65 };
-    }
-    if (typeof data.autoLog !== 'boolean') data.autoLog = true;
-    if (!data.logs || typeof data.logs !== 'object') data.logs = {};
-    if (!data.customBarcodes || typeof data.customBarcodes !== 'object') data.customBarcodes = {};
-    if (!Array.isArray(data.deletedIds)) data.deletedIds = [];
-    if (!Array.isArray(data.deletedBarcodes)) data.deletedBarcodes = [];
-    data.goalsUpdatedAt = Number(data.goalsUpdatedAt) || 0;
-    data.updatedAt = Number(data.updatedAt) || 0;
-    return data;
-  }
-
-  function loadCalStore() {
-    try {
-      const raw = localStorage.getItem(CAL_STORAGE_KEY);
-      if (raw) return normalizeCalStore(JSON.parse(raw));
-    } catch (_) {}
-    return normalizeCalStore({});
-  }
-
-  function saveCalStoreLocal(data) {
-    const normalized = normalizeCalStore(data);
-    try {
-      localStorage.setItem(CAL_STORAGE_KEY, JSON.stringify(normalized));
-    } catch (_) {}
-    return normalized;
-  }
-
-  function mergeCalStores(localRaw, remoteRaw) {
-    const local = normalizeCalStore(localRaw);
-    if (!remoteRaw) {
-      const hasLocalData =
-        Object.keys(local.logs).some((k) => Array.isArray(local.logs[k]) && local.logs[k].length > 0) ||
-        Object.keys(local.customBarcodes).length > 0 ||
-        local.goalsUpdatedAt > 0;
-      return { merged: local, localChanged: false, remoteNeedsPush: hasLocalData };
-    }
-
-    const remote = normalizeCalStore(remoteRaw);
-    const delIdSet = new Set([...remote.deletedIds, ...local.deletedIds]);
-    const delBarcodeSet = new Set([...remote.deletedBarcodes, ...local.deletedBarcodes]);
-
-    // Merge logs per day by unique entry ID (excluding tombstoned IDs)
-    const allDates = new Set([...Object.keys(remote.logs), ...Object.keys(local.logs)]);
-    const mergedLogs = {};
-    allDates.forEach((ds) => {
-      const byId = new Map();
-      const rList = Array.isArray(remote.logs[ds]) ? remote.logs[ds] : [];
-      const lList = Array.isArray(local.logs[ds]) ? local.logs[ds] : [];
-      rList.forEach((it) => {
-        if (it && it.id && !delIdSet.has(it.id)) byId.set(it.id, it);
-      });
-      lList.forEach((it) => {
-        if (it && it.id && !delIdSet.has(it.id)) byId.set(it.id, it);
-      });
-      const arr = Array.from(byId.values()).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-      if (arr.length > 0) mergedLogs[ds] = arr;
-    });
-
-    // Merge saved PH pantry barcodes
-    const mergedBarcodes = {};
-    Object.entries(remote.customBarcodes).forEach(([k, v]) => {
-      if (v && !delBarcodeSet.has(k)) mergedBarcodes[k] = v;
-    });
-    Object.entries(local.customBarcodes).forEach(([k, v]) => {
-      if (v && !delBarcodeSet.has(k)) mergedBarcodes[k] = v;
-    });
-
-    const useLocalGoals =
-      local.goalsUpdatedAt > remote.goalsUpdatedAt ||
-      (local.goalsUpdatedAt === remote.goalsUpdatedAt && local.updatedAt > remote.updatedAt);
-
-    const merged = normalizeCalStore({
-      goals: useLocalGoals ? { ...local.goals } : { ...remote.goals },
-      goalsUpdatedAt: Math.max(local.goalsUpdatedAt, remote.goalsUpdatedAt),
-      autoLog: local.updatedAt >= remote.updatedAt ? local.autoLog : remote.autoLog,
-      logs: mergedLogs,
-      customBarcodes: mergedBarcodes,
-      deletedIds: Array.from(delIdSet).slice(-250),
-      deletedBarcodes: Array.from(delBarcodeSet).slice(-150),
-      updatedAt: Math.max(local.updatedAt, remote.updatedAt)
-    });
-
-    const sig = (s) => JSON.stringify({ g: s.goals, l: s.logs, b: s.customBarcodes, d: s.deletedIds, db: s.deletedBarcodes });
-    const mergedSig = sig(merged);
-    return {
-      merged,
-      localChanged: mergedSig !== sig(local),
-      remoteNeedsPush: mergedSig !== sig(remote)
-    };
-  }
-
-  async function pushCalStoreToCloud(store) {
-    const session = await getFirebaseAuthSession();
-    if (!session.projectId || !session.token) {
-      calSyncState = 'Waiting for auth...';
-      updateCalSyncBadgeOnly();
-      return false;
-    }
-
-    const docId = session.vaultId.replace(/[^a-zA-Z0-9_-]/g, '_');
-    calSyncedRoom = docId;
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      session.projectId
-    )}/databases/(default)/documents/${CAL_COLLECTION}/${encodeURIComponent(docId)}`;
-
-    const resp = await fetch(url, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fields: {
-          payload: { stringValue: JSON.stringify(store) },
-          vaultId: { stringValue: docId },
-          updatedAt: { stringValue: new Date().toISOString() }
-        }
-      })
-    });
-
-    if (!resp.ok) {
-      calSyncState = `Sync error (${resp.status})`;
-      updateCalSyncBadgeOnly();
-      return false;
-    }
-
-    calSyncState = 'Synced';
-    updateCalSyncBadgeOnly();
-    return true;
-  }
-
-  async function syncCalorieWithCloud(forcePush) {
-    if (isCalSyncing) return;
-    isCalSyncing = true;
-    if (forcePush) {
-      calSyncState = 'Syncing...';
-      updateCalSyncBadgeOnly();
-    }
-
-    try {
-      const session = await getFirebaseAuthSession();
-      if (!session.projectId || !session.token) {
-        calSyncState = 'Waiting for auth...';
-        updateCalSyncBadgeOnly();
-        return;
-      }
-
-      const docId = session.vaultId.replace(/[^a-zA-Z0-9_-]/g, '_');
-      calSyncedRoom = docId;
-      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-        session.projectId
-      )}/databases/(default)/documents/${CAL_COLLECTION}/${encodeURIComponent(docId)}`;
-
-      let remoteData = null;
-      const resp = await fetch(url, { headers: { Authorization: `Bearer ${session.token}` } });
-      if (resp.ok) {
-        const json = await resp.json();
-        const payloadStr = json?.fields?.payload?.stringValue;
-        if (payloadStr) {
-          try { remoteData = JSON.parse(payloadStr); } catch (_) {}
-        }
-      } else if (resp.status !== 404) {
-        calSyncState = `Sync error (${resp.status})`;
-        updateCalSyncBadgeOnly();
-        return;
-      }
-
-      const local = loadCalStore();
-      const { merged, localChanged, remoteNeedsPush } = mergeCalStores(local, remoteData);
-
-      if (localChanged) {
-        saveCalStoreLocal(merged);
-      }
-
-      if (forcePush || remoteNeedsPush) {
-        if (!merged.updatedAt) merged.updatedAt = Date.now();
-        saveCalStoreLocal(merged);
-        await pushCalStoreToCloud(merged);
-      } else {
-        calSyncState = 'Synced';
-        updateCalSyncBadgeOnly();
-      }
-
-      if (localChanged) {
-        safeBackgroundRenderCalSection();
-      }
-    } catch (_) {
-      calSyncState = 'Offline (saved locally)';
-      updateCalSyncBadgeOnly();
-    } finally {
-      isCalSyncing = false;
-    }
-  }
-
-  function commitCalStoreChange(mutatorFn) {
-    const store = loadCalStore();
-    mutatorFn(store);
-    store.updatedAt = Date.now();
-    saveCalStoreLocal(store);
-    renderCalSection();
-    // Push to Firestore immediately so other devices see it within seconds
-    syncCalorieWithCloud(true);
-  }
-
-  function safeBackgroundRenderCalSection() {
-    const sec = document.getElementById(SECTION_ID);
-    if (!sec || isScannerRunning) return;
-    const active = document.activeElement;
-    if (active && sec.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
-      deferredCalRender = true;
-      return;
-    }
-    renderCalSection();
-  }
-
-  function updateCalSyncBadgeOnly() {
-    const el = document.getElementById('v10-cal-sync-btn');
-    if (!el) return;
-    const isOk = calSyncState === 'Synced';
-    const roomTxt = calSyncedRoom ? ` · ${calSyncedRoom}` : '';
-    el.textContent = isOk ? `☁ Cloud Synced${roomTxt}` : `☁ ${calSyncState}`;
-    el.style.borderColor = isOk ? 'rgba(57,255,20,0.42)' : 'rgba(251,191,36,0.45)';
-    el.style.color = isOk ? '#39ff14' : '#fbbf24';
-  }
-
-  function getDayEntries(store, dateStr) {
-    return Array.isArray(store.logs[dateStr]) ? store.logs[dateStr] : [];
-  }
-
-  function getDayTotals(store, dateStr) {
-    return getDayEntries(store, dateStr).reduce(
-      (acc, it) => ({
-        cal: Math.round(acc.cal + (Number(it.cal) || 0)),
-        p: round1(acc.p + (Number(it.p) || 0)),
-        c: round1(acc.c + (Number(it.c) || 0)),
-        f: round1(acc.f + (Number(it.f) || 0))
-      }),
-      { cal: 0, p: 0, c: 0, f: 0 }
-    );
-  }
-
-  function addEntryToDay(item, servings = 1) {
-    const mult = Number(servings) > 0 ? Number(servings) : 1;
-    const now = Date.now();
-    const entry = {
-      id: 'cal_' + now + '_' + Math.floor(Math.random() * 10000),
-      createdAt: now,
-      time: new Date(now).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-      name: item.name || 'Scanned Item',
-      brand: item.brand || '',
-      barcode: item.barcode || '',
-      serving: mult === 1 ? (item.serving || '1 serving') : `${mult} × ${item.serving || '1 serving'}`,
-      cal: Math.round((Number(item.cal) || 0) * mult),
-      p: round1((Number(item.p) || 0) * mult),
-      c: round1((Number(item.c) || 0) * mult),
-      f: round1((Number(item.f) || 0) * mult)
-    };
-
-    lastLoggedEntryId = entry.id;
-    toastMsg = `Logged ${entry.name} (+${entry.cal} kcal) — syncing to cloud...`;
-    commitCalStoreChange((store) => {
-      if (!Array.isArray(store.logs[activeDate])) store.logs[activeDate] = [];
-      store.logs[activeDate].unshift(entry);
-    });
-  }
-
-  function deleteEntry(entryId) {
-    if (lastLoggedEntryId === entryId) lastLoggedEntryId = null;
-    commitCalStoreChange((store) => {
-      store.logs[activeDate] = getDayEntries(store, activeDate).filter((e) => e.id !== entryId);
-      if (!store.deletedIds.includes(entryId)) store.deletedIds.push(entryId);
-      store.deletedIds = store.deletedIds.slice(-250);
-    });
-  }
-
-  function deletePantryBarcode(code) {
-    toastMsg = `Removed #${code} from Saved PH Pantry.`;
-    commitCalStoreChange((store) => {
-      delete store.customBarcodes[code];
-      if (!store.deletedBarcodes.includes(code)) store.deletedBarcodes.push(code);
-      store.deletedBarcodes = store.deletedBarcodes.slice(-150);
-    });
-  }
-
-  // Lazy-loaded scanner & OCR helpers
-  function ensureHtml5QrCode() {
-    if (window.Html5Qrcode) return Promise.resolve(window.Html5Qrcode);
-    return new Promise((resolve, reject) => {
-      const existing = document.getElementById('masa-v10-html5qr-cdn');
-      if (existing) {
-        const timer = setInterval(() => {
-          if (window.Html5Qrcode) { clearInterval(timer); resolve(window.Html5Qrcode); }
-        }, 150);
-        setTimeout(() => { clearInterval(timer); reject(new Error('Scanner load timeout')); }, 15000);
-        return;
-      }
-      const s = document.createElement('script');
-      s.id = 'masa-v10-html5qr-cdn';
-      s.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
-      s.onload = () => (window.Html5Qrcode ? resolve(window.Html5Qrcode) : reject(new Error('No Html5Qrcode')));
-      s.onerror = () => reject(new Error('Failed to load barcode scanner library'));
-      document.head.appendChild(s);
-    });
-  }
-
-  function ensureTesseract() {
-    if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
-      return Promise.resolve(window.Tesseract);
-    }
-    return new Promise((resolve, reject) => {
-      const existing = document.getElementById('masa-v10-tesseract-cdn') || document.getElementById('masa-v74-tesseract-cdn');
-      if (existing) {
-        const timer = setInterval(() => {
-          if (window.Tesseract) { clearInterval(timer); resolve(window.Tesseract); }
-        }, 200);
-        setTimeout(() => { clearInterval(timer); reject(new Error('OCR timeout')); }, 15000);
-        return;
-      }
-      const s = document.createElement('script');
-      s.id = 'masa-v10-tesseract-cdn';
-      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('No Tesseract')));
-      s.onerror = () => reject(new Error('Failed to load OCR'));
-      document.head.appendChild(s);
-    });
-  }
-
-  function normalizeOffProduct(barcode, prod) {
-    if (!prod || typeof prod !== 'object') return null;
-    const n = prod.nutriments || {};
-    const kcalServing = Number(n['energy-kcal_serving']);
-    const kcal100 =
-      Number(n['energy-kcal_100g']) ||
-      (Number(n['energy-kj_100g']) > 0 ? Number(n['energy-kj_100g']) / 4.184 : 0) ||
-      (Number(n.energy_100g) > 0 ? Number(n.energy_100g) / 4.184 : 0);
-
-    const servingQty = Number(prod.serving_quantity) || 0;
-    let cal = 0, p = 0, c = 0, f = 0;
-    let servingLabel = prod.serving_size || (servingQty > 0 ? `${servingQty}g` : '100g');
-
-    if (kcalServing > 0) {
-      cal = Math.round(kcalServing);
-      p = round1(Number(n.proteins_serving) || (servingQty > 0 ? (Number(n.proteins_100g) || 0) * (servingQty / 100) : 0));
-      c = round1(Number(n.carbohydrates_serving) || (servingQty > 0 ? (Number(n.carbohydrates_100g) || 0) * (servingQty / 100) : 0));
-      f = round1(Number(n.fat_serving) || (servingQty > 0 ? (Number(n.fat_100g) || 0) * (servingQty / 100) : 0));
-    } else if (kcal100 > 0) {
-      const factor = servingQty > 0 ? servingQty / 100 : 1;
-      cal = Math.round(kcal100 * factor);
-      p = round1((Number(n.proteins_100g) || 0) * factor);
-      c = round1((Number(n.carbohydrates_100g) || 0) * factor);
-      f = round1((Number(n.fat_100g) || 0) * factor);
-      if (servingQty <= 0) servingLabel = '100g';
-    }
-
-    const name = String(prod.product_name || prod.generic_name || '').trim();
-    if (!name && cal <= 0) return null;
-
-    return {
-      barcode: String(barcode || prod.code || ''),
-      name: name || `Product ${barcode}`,
-      brand: String(prod.brands || '').split(',')[0].trim(),
-      serving: servingLabel,
-      cal, p, c, f
-    };
-  }
-
-  async function lookupBarcode(rawCode) {
-    const code = String(rawCode || '').replace(/[^0-9A-Za-z]/g, '').trim();
-    if (!code) return;
-
-    const store = loadCalStore();
-    if (store.customBarcodes[code]) {
-      handleFoundProduct({ ...store.customBarcodes[code], barcode: code }, store.autoLog);
-      return;
-    }
-
-    toastMsg = `Looking up barcode ${code}...`;
-    renderCalSection();
-
-    try {
-      const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(
-        code
-      )}?fields=code,product_name,generic_name,brands,serving_size,serving_quantity,nutriments`;
-      const resp = await fetch(url);
-      const json = await resp.json();
-
-      if (json && json.status === 1 && json.product) {
-        const normalized = normalizeOffProduct(code, json.product);
-        if (normalized && normalized.cal > 0) {
-          commitCalStoreChange((s) => {
-            s.customBarcodes[code] = normalized;
-            s.deletedBarcodes = s.deletedBarcodes.filter((c) => c !== code);
-          });
-          handleFoundProduct(normalized, loadCalStore().autoLog);
-          return;
-        }
-      }
-
-      previewItem = null;
-      pendingUnknownBarcode = {
-        barcode: code,
-        name: json?.product?.product_name || '',
-        brand: json?.product?.brands ? String(json.product.brands).split(',')[0].trim() : '',
-        serving: json?.product?.serving_size || '1 serving',
-        cal: '', p: '', c: '', f: ''
-      };
-      toastMsg = `Barcode ${code} isn't in Open Food Facts yet — snap its Nutrition Label or enter once to sync across all your devices.`;
-      renderCalSection();
-    } catch (_) {
-      toastMsg = `Offline or lookup failed for ${code} — save it below so it works offline and syncs later.`;
-      pendingUnknownBarcode = { barcode: code, name: '', brand: '', serving: '1 serving', cal: '', p: '', c: '', f: '' };
-      renderCalSection();
-    }
-  }
-
-  function handleFoundProduct(item, autoLog) {
-    pendingUnknownBarcode = null;
-    if (navigator.vibrate) {
-      try { navigator.vibrate(70); } catch (_) {}
-    }
-    if (autoLog) {
-      previewItem = null;
-      addEntryToDay(item, 1);
-    } else {
-      previewItem = item;
-      toastMsg = `Found: ${item.name} (${item.cal} kcal / ${item.serving})`;
-      renderCalSection();
-    }
-  }
-
-  async function searchOffByName(query) {
-    const q = String(query || '').trim();
-    if (q.length < 2) return;
-    isSearching = true;
-    searchResults = [];
-    renderCalSection();
-
-    try {
-      const url = `https://ph.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
-        q
-      )}&search_simple=1&action=process&json=1&page_size=8&fields=code,product_name,brands,serving_size,serving_quantity,nutriments`;
-      const resp = await fetch(url);
-      const json = await resp.json();
-      const prods = Array.isArray(json?.products) ? json.products : [];
-      searchResults = prods
-        .map((p) => normalizeOffProduct(p.code, p))
-        .filter((item) => item && item.cal > 0)
-        .slice(0, 6);
-      if (!searchResults.length) {
-        toastMsg = `No Open Food Facts PH matches for "${q}" — try scanning the barcode or adding a Custom Food.`;
-      }
-    } catch (_) {
-      toastMsg = 'Search failed — check internet connection.';
-    } finally {
-      isSearching = false;
-      renderCalSection();
-    }
-  }
-
-  async function scanNutritionLabelFile(file) {
-    if (!file) return;
-    toastMsg = 'Scanning Nutrition Facts label...';
-    renderCalSection();
-    try {
-      const tess = await ensureTesseract();
-      const res = await tess.recognize(file, 'eng');
-      const text = res?.data?.text || res?.text || '';
-
-      const calMatch = text.match(/(?:calories|energy)\s*[:\-]?\s*(\d{1,4})\s*(?:kcal)?/i);
-      const proMatch = text.match(/protein\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*g/i);
-      const carbMatch = text.match(/(?:total\s+)?carb(?:ohydrate)?s?\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*g/i);
-      const fatMatch = text.match(/(?:total\s+)?fat\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*g/i);
-
-      if (!pendingUnknownBarcode) {
-        pendingUnknownBarcode = { barcode: '', name: '', brand: '', serving: '1 serving', cal: '', p: '', c: '', f: '' };
-      }
-      if (calMatch) pendingUnknownBarcode.cal = Number(calMatch[1]);
-      if (proMatch) pendingUnknownBarcode.p = Number(proMatch[1]);
-      if (carbMatch) pendingUnknownBarcode.c = Number(carbMatch[1]);
-      if (fatMatch) pendingUnknownBarcode.f = Number(fatMatch[1]);
-
-      toastMsg = calMatch
-        ? `Label OCR read ${calMatch[1]} kcal — confirm name & click Save & Log.`
-        : 'Label OCR finished — verify or fill in any missed fields.';
-      renderCalSection();
-    } catch (_) {
-      toastMsg = 'Label OCR could not read image — type the numbers directly.';
-      renderCalSection();
-    }
-  }
-
-  function updateScannerButtons() {
-    const startBtn = document.getElementById('v10-start-cam');
-    const stopBtn = document.getElementById('v10-stop-cam');
-    const box = document.getElementById('v10-cam-wrap');
-    if (startBtn) startBtn.style.display = isScannerRunning ? 'none' : 'inline-flex';
-    if (stopBtn) stopBtn.style.display = isScannerRunning ? 'inline-flex' : 'none';
-    if (box) box.style.display = isScannerRunning ? 'block' : 'none';
-  }
-
-  function updateToastOnly() {
-    const el = document.getElementById('v10-live-toast');
-    if (el) {
-      el.style.display = toastMsg ? 'flex' : 'none';
-      const txt = el.querySelector('.v10-toast-txt');
-      if (txt) txt.textContent = toastMsg;
-    }
-  }
-
-  async function startCameraScanner() {
-    if (isScannerRunning) return;
-    const camWrap = document.getElementById('v10-cam-wrap');
-    if (camWrap) camWrap.style.display = 'block';
-    const targetEl = document.getElementById(SCANNER_EL_ID);
-    if (!targetEl) return;
-
-    toastMsg = 'Starting rear camera scanner...';
-    updateToastOnly();
-
-    try {
-      const Html5Qrcode = await ensureHtml5QrCode();
-      const formats = window.Html5QrcodeSupportedFormats
-        ? [
-            window.Html5QrcodeSupportedFormats.EAN_13,
-            window.Html5QrcodeSupportedFormats.EAN_8,
-            window.Html5QrcodeSupportedFormats.UPC_A,
-            window.Html5QrcodeSupportedFormats.UPC_E,
-            window.Html5QrcodeSupportedFormats.CODE_128
-          ]
-        : undefined;
-
-      scannerInstance = new Html5Qrcode(SCANNER_EL_ID, {
-        formatsToSupport: formats,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false
-      });
-
-      isScannerRunning = true;
-      updateScannerButtons();
-      await scannerInstance.start(
-        { facingMode: 'environment' },
-        { fps: 12, qrbox: { width: 260, height: 120 }, aspectRatio: 1.7 },
-        async (decodedText) => {
-          if (scanCooldown) return;
-          scanCooldown = true;
-          await stopCameraScanner();
-          await lookupBarcode(decodedText);
-          setTimeout(() => { scanCooldown = false; }, 1400);
-        },
-        () => {}
-      );
-      toastMsg = 'Point camera at any grocery barcode (480... PH EAN-13 / UPC)';
-      updateToastOnly();
-    } catch (err) {
-      isScannerRunning = false;
-      if (camWrap) camWrap.style.display = 'none';
-      toastMsg = `Camera unavailable (${err?.message || 'check permission'}). Use Barcode Photo or type the digits below.`;
-      renderCalSection();
-    }
-  }
-
-  async function stopCameraScanner() {
-    if (scannerInstance && isScannerRunning) {
-      try { await scannerInstance.stop(); } catch (_) {}
-      try { await scannerInstance.clear(); } catch (_) {}
-    }
-    scannerInstance = null;
-    isScannerRunning = false;
-    updateScannerButtons();
-  }
-
-  async function scanBarcodeFromPhoto(file) {
-    if (!file) return;
-    try {
-      await stopCameraScanner();
-      const Html5Qrcode = await ensureHtml5QrCode();
-      const tempId = 'masa-v10-photo-scan-tmp';
-      let tmp = document.getElementById(tempId);
-      if (!tmp) {
-        tmp = document.createElement('div');
-        tmp.id = tempId;
-        tmp.style.display = 'none';
-        document.body.appendChild(tmp);
-      }
-      const qr = new Html5Qrcode(tempId, { verbose: false });
-      const decoded = await qr.scanFile(file, false);
-      try { qr.clear(); } catch (_) {}
-      if (decoded) await lookupBarcode(decoded);
-    } catch (_) {
-      toastMsg = 'Could not read a barcode from that photo — try a closer shot or type the barcode digits.';
-      renderCalSection();
-    }
-  }
-
-  // --------------------------------------------------------------------------
-  // 3. Styles & Inbuilt Calorie Section Renderer
-  // --------------------------------------------------------------------------
-  function injectStyles() {
-    if (document.getElementById('masa-v10-styles')) return;
-    const style = document.createElement('style');
-    style.id = 'masa-v10-styles';
-    style.textContent = `
-      .${HIDDEN_CLASS} { display: none !important; }
-      #${BADGE_ID} {
-        position: fixed;
-        left: 14px;
-        bottom: 14px;
-        z-index: 99950;
-        padding: 5px 10px;
-        border-radius: 999px;
-        background: rgba(8, 16, 10, 0.9);
-        border: 1px solid rgba(57, 255, 20, 0.35);
-        color: #39ff14;
-        font-family: inherit;
-        font-size: 10.5px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        cursor: pointer;
-        opacity: 0.8;
-        transition: opacity 0.15s ease, border-color 0.15s ease;
-      }
-      #${BADGE_ID}:hover { opacity: 1; border-color: #39ff14; }
-
-      #${SECTION_ID} {
-        position: relative;
-        width: 100%;
-        margin: 22px auto 34px;
-        padding: 20px 22px;
-        border-radius: 16px;
-        background: radial-gradient(120% 100% at 12% 0%, rgba(57, 255, 20, 0.08), rgba(9, 14, 10, 0.96) 52%, #070a08 100%);
-        border: 1px solid rgba(57, 255, 20, 0.24);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(160, 255, 140, 0.12);
-        color: #e8f5e9;
-        font-family: inherit;
-        box-sizing: border-box;
-      }
-      #${SECTION_ID}::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 28px;
-        right: 28px;
-        height: 1px;
-        background: linear-gradient(90deg, transparent, rgba(57, 255, 20, 0.6), rgba(56, 189, 248, 0.3), transparent);
-        pointer-events: none;
-      }
-      #${SECTION_ID} .v10-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      #${SECTION_ID} .v10-title-wrap {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-      }
-      #${SECTION_ID} .v10-badge {
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        padding: 3px 8px;
-        border-radius: 6px;
-        background: rgba(57, 255, 20, 0.14);
-        border: 1px solid rgba(57, 255, 20, 0.35);
-        color: #39ff14;
-      }
-      #${SECTION_ID} .v10-sync-pill {
-        cursor: pointer;
-        font-size: 10.5px;
-        font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
-        background: rgba(57, 255, 20, 0.08);
-        border: 1px solid rgba(57, 255, 20, 0.38);
-        color: #39ff14;
-      }
-      #${SECTION_ID} .v10-title {
-        font-size: 18px;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: #ffffff;
-      }
-      #${SECTION_ID} .v10-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-      #${SECTION_ID} .v10-btn {
-        cursor: pointer;
-        border-radius: 9px;
-        font-size: 12px;
-        font-weight: 700;
-        padding: 8px 13px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.04);
-        color: #dbe8dc;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-      }
-      #${SECTION_ID} .v10-btn:hover { border-color: rgba(57, 255, 20, 0.48); background: rgba(57, 255, 20, 0.09); color: #fff; }
-      #${SECTION_ID} .v10-btn.primary {
-        background: linear-gradient(135deg, #39ff14, #17d646);
-        color: #041305;
-        border-color: #39ff14;
-      }
-      #${SECTION_ID} .v10-btn.sm { padding: 5px 10px; font-size: 11px; }
-      #${SECTION_ID} .v10-body { margin-top: 16px; }
-      #${SECTION_ID} .v10-top-grid {
-        display: grid;
-        grid-template-columns: 2fr 1fr;
-        gap: 12px;
-        margin-bottom: 14px;
-      }
-      @media (max-width: 820px) { #${SECTION_ID} .v10-top-grid { grid-template-columns: 1fr; } }
-      #${SECTION_ID} .v10-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-      @media (max-width: 580px) { #${SECTION_ID} .v10-summary { grid-template-columns: repeat(2, 1fr); } }
-      #${SECTION_ID} .v10-card {
-        background: rgba(255, 255, 255, 0.035);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 11px;
-        padding: 10px 12px;
-      }
-      #${SECTION_ID} .v10-card-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #8ea490; }
-      #${SECTION_ID} .v10-card-val { font-size: 17px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
-      #${SECTION_ID} .v10-bar-bg { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); margin-top: 7px; overflow: hidden; }
-      #${SECTION_ID} .v10-bar-fill { height: 100%; border-radius: 999px; }
-      #${SECTION_ID} .v10-week {
-        background: rgba(255, 255, 255, 0.025);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 11px;
-        padding: 10px 12px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-      }
-      #${SECTION_ID} .v10-week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 44px; margin-top: 8px; }
-      #${SECTION_ID} .v10-wcol { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
-      #${SECTION_ID} .v10-wtrack { width: 100%; max-width: 18px; height: 30px; border-radius: 4px; background: rgba(255, 255, 255, 0.07); display: flex; align-items: flex-end; overflow: hidden; }
-      #${SECTION_ID} .v10-wfill { width: 100%; border-radius: 4px; }
-      #${SECTION_ID} .v10-wlbl { font-size: 9px; color: #8ea490; }
-      #${SECTION_ID} .v10-wcol.active .v10-wlbl { color: #39ff14; font-weight: 800; }
-      #${SECTION_ID} .v10-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-      #${SECTION_ID} .v10-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #b7c9b8; margin-left: auto; cursor: pointer; }
-      #${SECTION_ID} .v10-cam-wrap { display: none; max-width: 480px; margin: 0 auto 12px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(57, 255, 20, 0.42); background: #000; }
-      #${SECTION_ID} .v10-input-row { display: flex; gap: 8px; margin-bottom: 10px; }
-      #${SECTION_ID} input[type="text"],
-      #${SECTION_ID} input[type="number"] {
-        background: rgba(0, 0, 0, 0.45);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 9px;
-        color: #fff;
-        padding: 8px 11px;
-        font-size: 12.5px;
-        box-sizing: border-box;
-      }
-      #${SECTION_ID} input:focus { outline: none; border-color: #39ff14; }
-      #${SECTION_ID} .v10-toast {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 12px;
-        padding: 8px 12px;
-        border-radius: 9px;
-        background: rgba(57, 255, 20, 0.09);
-        border: 1px solid rgba(57, 255, 20, 0.3);
-        color: #c8ffc0;
-        margin-bottom: 12px;
-      }
-      #${SECTION_ID} .v10-box { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(57, 255, 20, 0.25); border-radius: 11px; padding: 12px 14px; margin-bottom: 12px; }
-      #${SECTION_ID} .v10-form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
-      @media (max-width: 560px) { #${SECTION_ID} .v10-form-grid { grid-template-columns: repeat(2, 1fr); } }
-      #${SECTION_ID} .v10-tabs { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-      #${SECTION_ID} .v10-tab { cursor: pointer; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: #93a893; }
-      #${SECTION_ID} .v10-tab.active { background: rgba(57, 255, 20, 0.16); border-color: rgba(57, 255, 20, 0.45); color: #39ff14; }
-      #${SECTION_ID} .v10-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-      #${SECTION_ID} .v10-chip { cursor: pointer; font-size: 11.5px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5cb; display: inline-flex; align-items: center; gap: 6px; }
-      #${SECTION_ID} .v10-chip:hover { border-color: #39ff14; color: #39ff14; }
-      #${SECTION_ID} .v10-list { display: flex; flex-direction: column; gap: 7px; }
-      #${SECTION_ID} .v10-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 13px; border-radius: 10px; background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.07); }
-      #${SECTION_ID} .v10-row-title { font-size: 13.5px; font-weight: 700; color: #f1f8f1; }
-      #${SECTION_ID} .v10-row-sub { font-size: 11px; color: #8ea490; margin-top: 2px; }
-      #${SECTION_ID} .v10-row-right { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-      #${SECTION_ID} .v10-kcal { font-size: 14.5px; font-weight: 800; color: #39ff14; font-variant-numeric: tabular-nums; }
-      #${SECTION_ID} .v10-icon-btn { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); color: #9bb09b; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 700; padding: 3px 7px; }
-      #${SECTION_ID} .v10-icon-btn:hover { border-color: #39ff14; color: #39ff14; }
-      #${SECTION_ID} .v10-icon-btn.del:hover { border-color: #f87171; color: #f87171; }
-    `;
-    document.head.appendChild(style);
-  }
-
-  function findDashboardMountPoint() {
-    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, div, span')).filter((el) => {
-      if (el.closest('#' + SECTION_ID)) return false;
-      const t = (el.textContent || '').trim();
-      return t.length < 60 && /SISTER[- ]?IN[- ]?LAW\s+PAYBACK/i.test(t);
-    });
-
-    for (const h of headings) {
-      let card = h.parentElement;
-      for (let d = 0; d < 6 && card && card !== document.body; d++) {
-        const cls = String(card.className || '');
-        const hasHistory = /PAYBACK HISTORY|TOTAL GIVEN SO FAR/i.test(card.textContent || '');
-        if (hasHistory && card.parentElement && card.parentElement !== document.body && (cls.includes('rounded') || cls.includes('border') || card.tagName === 'SECTION')) {
-          return { parent: card.parentElement, after: card };
-        }
-        card = card.parentElement;
-      }
-    }
-
-    const table = document.querySelector('table');
-    if (table) {
-      let card = table.parentElement;
-      for (let d = 0; d < 4 && card && card !== document.body; d++) {
-        if (card.parentElement && card.parentElement !== document.body && card.clientWidth > 500) {
-          return { parent: card.parentElement, after: card };
-        }
-        card = card.parentElement;
-      }
-    }
-
-    const mainEl = document.querySelector('main, #app, .max-w-7xl, .max-w-6xl, .container');
-    return { parent: mainEl || document.body, after: null };
-  }
-
-  function ensureCalMounted() {
-    if (isLockScreenVisible()) return null;
-    injectStyles();
-
-    // Clean up any older v8.2 section if present
-    const oldV82 = document.getElementById('masa-v82-calorie-section');
-    if (oldV82) oldV82.remove();
-
-    let sec = document.getElementById(SECTION_ID);
-    if (sec && sec.isConnected) return sec;
-
-    const mount = findDashboardMountPoint();
-    if (!mount.parent) return null;
-
-    sec = document.createElement('section');
-    sec.id = SECTION_ID;
-    if (mount.after && mount.after.parentNode === mount.parent) {
-      mount.parent.insertBefore(sec, mount.after.nextSibling);
-    } else {
-      mount.parent.appendChild(sec);
-    }
-    return sec;
-  }
-
-  function renderCalSection() {
-    const sec = ensureCalMounted();
-    if (!sec) return;
-    deferredCalRender = false;
-
-    const store = loadCalStore();
-    const totals = getDayTotals(store, activeDate);
-    const entries = getDayEntries(store, activeDate);
-    const calPct = Math.min(100, Math.round((totals.cal / Math.max(1, store.goals.cal)) * 100));
-    const pPct = Math.min(100, Math.round((totals.p / Math.max(1, store.goals.p)) * 100));
-    const cPct = Math.min(100, Math.round((totals.c / Math.max(1, store.goals.c)) * 100));
-    const fPct = Math.min(100, Math.round((totals.f / Math.max(1, store.goals.f)) * 100));
-    const calLeft = store.goals.cal - totals.cal;
-
-    const todayStr = getLocalDateStr(new Date());
-    const last7 = [];
-    let weekSum = 0, weekDaysWithData = 0;
-    for (let i = 6; i >= 0; i--) {
-      const ds = shiftDate(todayStr, -i);
-      const t = getDayTotals(store, ds);
-      if (t.cal > 0) { weekSum += t.cal; weekDaysWithData++; }
-      last7.push({
-        date: ds,
-        day: formatShortDay(ds),
-        cal: t.cal,
-        pct: Math.min(100, Math.round((t.cal / Math.max(1, store.goals.cal)) * 100))
-      });
-    }
-    const weekAvg = weekDaysWithData > 0 ? Math.round(weekSum / weekDaysWithData) : 0;
-    const savedPantryItems = Object.values(store.customBarcodes || {});
-
-    const previewHtml = previewItem
-      ? `<div class="v10-box">
-          <div style="font-size:13.5px;font-weight:700;color:#39ff14;">${escHtml(previewItem.name)} ${
-            previewItem.brand ? `<span style="color:#8ea490;font-weight:500;">· ${escHtml(previewItem.brand)}</span>` : ''
-          }</div>
-          <div style="font-size:12px;color:#b7c9b8;margin:4px 0 9px;">
-            ${previewItem.cal} kcal · P ${previewItem.p}g · C ${previewItem.c}g · F ${previewItem.f}g (${escHtml(previewItem.serving)})
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <span style="font-size:11.5px;color:#8ea490;">Servings:</span>
-            <input type="number" id="v10-preview-servings" value="1" step="0.5" min="0.25" style="width:76px;padding:6px 8px;" />
-            <button type="button" class="v10-btn primary sm" id="v10-confirm-preview">+ Add to ${formatDisplayDate(activeDate)}</button>
-            <button type="button" class="v10-btn sm" id="v10-cancel-preview">Cancel</button>
-          </div>
-        </div>`
-      : '';
-
-    const unknownHtml = pendingUnknownBarcode
-      ? `<div class="v10-box">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <strong style="font-size:12.5px;color:#fbbf24;">Save PH Food Item ${
-              pendingUnknownBarcode.barcode ? `(Barcode #${escHtml(pendingUnknownBarcode.barcode)})` : ''
-            }</strong>
-            <label class="v10-btn sm" style="cursor:pointer;">
-              📷 Scan Nutrition Label (OCR)
-              <input type="file" id="v10-label-ocr-input" accept="image/*" capture="environment" style="display:none;" />
-            </label>
-          </div>
-          <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:8px;">
-            <input type="text" id="v10-new-name" placeholder="Food name (e.g. Lucky Me Pancit Canton)" value="${escHtml(pendingUnknownBarcode.name)}" />
-            <input type="text" id="v10-new-serving" placeholder="Serving (e.g. 1 pack)" value="${escHtml(pendingUnknownBarcode.serving)}" />
-          </div>
-          <div class="v10-form-grid">
-            <input type="number" id="v10-new-cal" placeholder="Calories (kcal)" value="${escHtml(pendingUnknownBarcode.cal)}" />
-            <input type="number" id="v10-new-p" step="0.1" placeholder="Protein (g)" value="${escHtml(pendingUnknownBarcode.p)}" />
-            <input type="number" id="v10-new-c" step="0.1" placeholder="Carbs (g)" value="${escHtml(pendingUnknownBarcode.c)}" />
-            <input type="number" id="v10-new-f" step="0.1" placeholder="Fat (g)" value="${escHtml(pendingUnknownBarcode.f)}" />
-          </div>
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="v10-btn primary sm" id="v10-save-new-item">Save & Log Now</button>
-            <button type="button" class="v10-btn sm" id="v10-cancel-new-item">Cancel</button>
-          </div>
-        </div>`
-      : '';
-
-    const searchHtml = searchResults.length
-      ? `<div class="v10-box">
-          <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#8ea490;margin-bottom:8px;">Open Food Facts PH Results</div>
-          <div class="v10-list">
-            ${searchResults
-              .map(
-                (item, idx) => `
-              <div class="v10-row">
-                <div>
-                  <div class="v10-row-title">${escHtml(item.name)}</div>
-                  <div class="v10-row-sub">${escHtml(item.brand || 'PH Product')} · ${escHtml(item.serving)} · P ${item.p}g · C ${item.c}g · F ${item.f}g</div>
-                </div>
-                <div class="v10-row-right">
-                  <span class="v10-kcal">${item.cal} kcal</span>
-                  <button type="button" class="v10-btn primary sm v10-add-search" data-idx="${idx}">+ Add</button>
-                </div>
-              </div>`
-              )
-              .join('')}
-          </div>
-        </div>`
-      : '';
-
-    const chipsHtml =
-      activeChipTab === 'staples'
-        ? PH_QUICK_STAPLES.map(
-            (st, idx) =>
-              `<button type="button" class="v10-chip v10-quick-staple" data-idx="${idx}">+ ${escHtml(st.name)} <span style="color:#39ff14;">${st.cal}</span></button>`
-          ).join('')
-        : savedPantryItems.length
-          ? savedPantryItems
-              .map(
-                (it) => `
-              <span class="v10-chip v10-pantry-item" data-code="${escHtml(it.barcode)}">
-                <span>+ ${escHtml(it.name)} <strong style="color:#39ff14;">${it.cal}</strong></span>
-                <button type="button" class="v10-pantry-del" data-del-code="${escHtml(it.barcode)}" title="Remove from Pantry" style="background:none;border:none;color:#8ea490;cursor:pointer;padding:0 2px;font-size:12px;">×</button>
-              </span>`
-              )
-              .join('')
-          : `<span style="font-size:11.5px;color:#8ea490;">No scanned PH barcodes cached yet — every barcode you scan syncs here for 1-tap logging across phone & PC.</span>`;
-
-    const entriesHtml = entries.length
-      ? entries
-          .map(
-            (e, idx) => `
-          <div class="v10-row">
-            <div>
-              <div class="v10-row-title">${escHtml(e.name)}</div>
-              <div class="v10-row-sub">${escHtml(e.time)} · ${escHtml(e.serving)} · P ${e.p}g · C ${e.c}g · F ${e.f}g${
-                e.barcode ? ` · #${escHtml(e.barcode)}` : ''
-              }</div>
-            </div>
-            <div class="v10-row-right">
-              <span class="v10-kcal">${e.cal} kcal</span>
-              <button type="button" class="v10-icon-btn v10-dup" data-idx="${idx}" title="Log another serving">+1</button>
-              <button type="button" class="v10-icon-btn del v10-del" data-del-id="${escHtml(e.id)}" title="Delete">×</button>
-            </div>
-          </div>`
-          )
-          .join('')
-      : `<div style="text-align:center;padding:18px;font-size:12px;color:#8ea490;border:1px dashed rgba(255,255,255,0.1);border-radius:10px;">
-          No food logged for ${formatDisplayDate(activeDate)} yet — tap <strong>📷 Scan Barcode</strong> or pick a Quick PH Staple above.
-        </div>`;
-
-    sec.innerHTML = `
-      <div class="v10-head">
-        <div class="v10-title-wrap">
-          <span class="v10-badge">INBUILT TRACKER</span>
-          <div class="v10-title">🔥 CALORIE & PH BARCODE TRACKER</div>
-          <span style="font-size:12px;color:#39ff14;font-weight:700;font-variant-numeric:tabular-nums;">
-            ${totals.cal.toLocaleString()} / ${store.goals.cal.toLocaleString()} kcal
-          </span>
-          <button type="button" class="v10-sync-pill" id="v10-cal-sync-btn" title="Tap to force sync between phone & PC now">
-            ☁ ${escHtml(calSyncState)}
-          </button>
-        </div>
-        <div class="v10-nav">
-          <button type="button" class="v10-btn sm" id="v10-prev-day">‹</button>
-          <span style="font-size:12px;font-weight:700;min-width:74px;text-align:center;">${formatDisplayDate(activeDate)}</span>
-          <button type="button" class="v10-btn sm" id="v10-next-day">›</button>
-          <button type="button" class="v10-btn sm" id="v10-edit-goals">⚙ Goals</button>
-          <button type="button" class="v10-btn sm" id="v10-toggle-collapse">${isCollapsed ? 'Expand ▾' : 'Minimize ▴'}</button>
-        </div>
-      </div>
-
-      <div class="v10-body" style="display:${isCollapsed ? 'none' : 'block'};">
-        <div class="v10-top-grid">
-          <div class="v10-summary">
-            <div class="v10-card">
-              <div class="v10-card-lbl">Calories (${calLeft >= 0 ? `${calLeft} left` : `${Math.abs(calLeft)} over`})</div>
-              <div class="v10-card-val" style="color:${calLeft >= 0 ? '#39ff14' : '#f87171'};">
-                ${totals.cal.toLocaleString()} <span style="font-size:11px;color:#8ea490;">/ ${store.goals.cal}</span>
-              </div>
-              <div class="v10-bar-bg"><div class="v10-bar-fill" style="width:${calPct}%;background:${calLeft >= 0 ? '#39ff14' : '#f87171'};"></div></div>
-            </div>
-            <div class="v10-card">
-              <div class="v10-card-lbl">Protein</div>
-              <div class="v10-card-val">${totals.p}g <span style="font-size:11px;color:#8ea490;">/ ${store.goals.p}g</span></div>
-              <div class="v10-bar-bg"><div class="v10-bar-fill" style="width:${pPct}%;background:#38bdf8;"></div></div>
-            </div>
-            <div class="v10-card">
-              <div class="v10-card-lbl">Carbs</div>
-              <div class="v10-card-val">${totals.c}g <span style="font-size:11px;color:#8ea490;">/ ${store.goals.c}g</span></div>
-              <div class="v10-bar-bg"><div class="v10-bar-fill" style="width:${cPct}%;background:#fbbf24;"></div></div>
-            </div>
-            <div class="v10-card">
-              <div class="v10-card-lbl">Fat</div>
-              <div class="v10-card-val">${totals.f}g <span style="font-size:11px;color:#8ea490;">/ ${store.goals.f}g</span></div>
-              <div class="v10-bar-bg"><div class="v10-bar-fill" style="width:${fPct}%;background:#c084fc;"></div></div>
-            </div>
-          </div>
-
-          <div class="v10-week">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="v10-card-lbl">7-Day Intake</span>
-              <span style="font-size:10.5px;color:#b7c9b8;font-variant-numeric:tabular-nums;">Avg: <strong style="color:#39ff14;">${weekAvg}</strong> kcal</span>
-            </div>
-            <div class="v10-week-bars">
-              ${last7
-                .map(
-                  (d) => `
-                <div class="v10-wcol ${d.date === activeDate ? 'active' : ''}" data-pick-date="${d.date}" title="${d.date}: ${d.cal} kcal">
-                  <div class="v10-wtrack"><div class="v10-wfill" style="height:${d.pct}%;background:${d.cal > store.goals.cal ? '#f87171' : '#39ff14'};"></div></div>
-                  <span class="v10-wlbl">${d.day}</span>
-                </div>`
-                )
-                .join('')}
-            </div>
-          </div>
-        </div>
-
-        <div class="v10-toolbar">
-          <button type="button" class="v10-btn primary" id="v10-start-cam">📷 Scan Barcode</button>
-          <button type="button" class="v10-btn" id="v10-stop-cam" style="display:none;border-color:#f87171;color:#fca5a5;">■ Stop Camera</button>
-          <label class="v10-btn" style="cursor:pointer;">
-            🖼 Barcode Photo
-            <input type="file" id="v10-photo-barcode" accept="image/*" style="display:none;" />
-          </label>
-          <button type="button" class="v10-btn" id="v10-manual-add">+ Custom / Label OCR</button>
-          <label class="v10-toggle">
-            <input type="checkbox" id="v10-autolog-chk" ${store.autoLog ? 'checked' : ''} />
-            ⚡ Auto-Log on Scan
-          </label>
-        </div>
-
-        <div class="v10-cam-wrap" id="v10-cam-wrap">
-          <div id="${SCANNER_EL_ID}" style="width:100%;"></div>
-        </div>
-
-        <div class="v10-input-row">
-          <input type="text" id="v10-search-input" placeholder="Enter PH barcode (480...) or search food name (e.g. Century Tuna, Gardenia, Rolled Oats)" style="flex:1;" />
-          <button type="button" class="v10-btn" id="v10-search-btn">${isSearching ? 'Searching...' : 'Lookup'}</button>
-        </div>
-
-        <div class="v10-toast" id="v10-live-toast" style="display:${toastMsg ? 'flex' : 'none'};">
-          <span class="v10-toast-txt">${escHtml(toastMsg)}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
-            ${lastLoggedEntryId ? `<button type="button" class="v10-btn sm" id="v10-undo-last">Undo</button>` : ''}
-            <button type="button" class="v10-icon-btn del" id="v10-clear-toast">×</button>
-          </div>
-        </div>
-
-        ${previewHtml}
-        ${unknownHtml}
-        ${searchHtml}
-
-        <div class="v10-tabs">
-          <button type="button" class="v10-tab ${activeChipTab === 'staples' ? 'active' : ''}" id="v10-tab-staples">Quick PH Staples</button>
-          <button type="button" class="v10-tab ${activeChipTab === 'pantry' ? 'active' : ''}" id="v10-tab-pantry">Saved PH Pantry (${savedPantryItems.length})</button>
-        </div>
-        <div class="v10-chips">${chipsHtml}</div>
-
-        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#8ea490;margin-bottom:7px;">
-          Logged for ${formatDisplayDate(activeDate)} (${entries.length})
-        </div>
-        <div class="v10-list">${entriesHtml}</div>
-      </div>
-    `;
-
-    updateScannerButtons();
-    updateCalSyncBadgeOnly();
-
-    sec.querySelector('#v10-cal-sync-btn')?.addEventListener('click', () => {
-      syncCalorieWithCloud(true);
-    });
-    sec.querySelector('#v10-toggle-collapse')?.addEventListener('click', () => {
-      if (!isCollapsed && isScannerRunning) stopCameraScanner();
-      isCollapsed = !isCollapsed;
-      renderCalSection();
-    });
-    sec.querySelector('#v10-prev-day')?.addEventListener('click', () => {
-      activeDate = shiftDate(activeDate, -1);
-      renderCalSection();
-    });
-    sec.querySelector('#v10-next-day')?.addEventListener('click', () => {
-      activeDate = shiftDate(activeDate, 1);
-      renderCalSection();
-    });
-    sec.querySelectorAll('.v10-wcol[data-pick-date]').forEach((col) => {
-      col.addEventListener('click', () => {
-        activeDate = col.dataset.pickDate;
-        renderCalSection();
-      });
-    });
-    sec.querySelector('#v10-edit-goals')?.addEventListener('click', () => {
-      const s = loadCalStore();
-      const cal = prompt('Daily Calorie Goal (kcal):', String(s.goals.cal));
-      if (cal === null) return;
-      const p = prompt('Daily Protein Goal (g):', String(s.goals.p));
-      const c = prompt('Daily Carbs Goal (g):', String(s.goals.c));
-      const f = prompt('Daily Fat Goal (g):', String(s.goals.f));
-      commitCalStoreChange((st) => {
-        if (Number(cal) > 0) st.goals.cal = Math.round(Number(cal));
-        if (Number(p) > 0) st.goals.p = Math.round(Number(p));
-        if (Number(c) > 0) st.goals.c = Math.round(Number(c));
-        if (Number(f) > 0) st.goals.f = Math.round(Number(f));
-        st.goalsUpdatedAt = Date.now();
-      });
-    });
-
-    sec.querySelector('#v10-start-cam')?.addEventListener('click', startCameraScanner);
-    sec.querySelector('#v10-stop-cam')?.addEventListener('click', stopCameraScanner);
-    sec.querySelector('#v10-photo-barcode')?.addEventListener('change', (e) => {
-      if (e.target.files?.[0]) scanBarcodeFromPhoto(e.target.files[0]);
-    });
-    sec.querySelector('#v10-autolog-chk')?.addEventListener('change', (e) => {
-      commitCalStoreChange((st) => { st.autoLog = Boolean(e.target.checked); });
-    });
-    sec.querySelector('#v10-manual-add')?.addEventListener('click', () => {
-      previewItem = null;
-      pendingUnknownBarcode = { barcode: '', name: '', brand: '', serving: '1 serving', cal: '', p: '', c: '', f: '' };
-      renderCalSection();
-    });
-
-    const runLookupOrSearch = () => {
-      const val = (sec.querySelector('#v10-search-input')?.value || '').trim();
-      if (!val) return;
-      if (/^\d{7,14}$/.test(val)) lookupBarcode(val);
-      else searchOffByName(val);
-    };
-    sec.querySelector('#v10-search-btn')?.addEventListener('click', runLookupOrSearch);
-    sec.querySelector('#v10-search-input')?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') runLookupOrSearch();
-    });
-    sec.querySelectorAll('input').forEach((inp) => {
-      inp.addEventListener('blur', () => {
-        if (deferredCalRender) safeBackgroundRenderCalSection();
-      });
-    });
-
-    sec.querySelector('#v10-undo-last')?.addEventListener('click', () => {
-      if (lastLoggedEntryId) {
-        const id = lastLoggedEntryId;
-        toastMsg = 'Undid last food log.';
-        deleteEntry(id);
-      }
-    });
-    sec.querySelector('#v10-clear-toast')?.addEventListener('click', () => {
-      toastMsg = '';
-      lastLoggedEntryId = null;
-      renderCalSection();
-    });
-
-    sec.querySelector('#v10-confirm-preview')?.addEventListener('click', () => {
-      const mult = Number(sec.querySelector('#v10-preview-servings')?.value) || 1;
-      const item = previewItem;
-      previewItem = null;
-      if (item) addEntryToDay(item, mult);
-    });
-    sec.querySelector('#v10-cancel-preview')?.addEventListener('click', () => {
-      previewItem = null;
-      renderCalSection();
-    });
-
-    sec.querySelector('#v10-label-ocr-input')?.addEventListener('change', (e) => {
-      if (e.target.files?.[0]) scanNutritionLabelFile(e.target.files[0]);
-    });
-    sec.querySelector('#v10-save-new-item')?.addEventListener('click', () => {
-      const name = (sec.querySelector('#v10-new-name')?.value || '').trim();
-      const serving = (sec.querySelector('#v10-new-serving')?.value || '1 serving').trim();
-      const cal = Math.round(Number(sec.querySelector('#v10-new-cal')?.value) || 0);
-      const p = round1(Number(sec.querySelector('#v10-new-p')?.value) || 0);
-      const c = round1(Number(sec.querySelector('#v10-new-c')?.value) || 0);
-      const f = round1(Number(sec.querySelector('#v10-new-f')?.value) || 0);
-      if (!name || cal <= 0) {
-        alert('Please enter at least a food name and calories.');
-        return;
-      }
-      const code = pendingUnknownBarcode?.barcode || '';
-      const newItem = { barcode: code, name, brand: pendingUnknownBarcode?.brand || '', serving, cal, p, c, f };
-      pendingUnknownBarcode = null;
-      if (code) {
-        commitCalStoreChange((st) => {
-          st.customBarcodes[code] = newItem;
-          st.deletedBarcodes = st.deletedBarcodes.filter((k) => k !== code);
-        });
-      }
-      addEntryToDay(newItem, 1);
-    });
-    sec.querySelector('#v10-cancel-new-item')?.addEventListener('click', () => {
-      pendingUnknownBarcode = null;
-      renderCalSection();
-    });
-
-    sec.querySelector('#v10-tab-staples')?.addEventListener('click', () => {
-      activeChipTab = 'staples';
-      renderCalSection();
-    });
-    sec.querySelector('#v10-tab-pantry')?.addEventListener('click', () => {
-      activeChipTab = 'pantry';
-      renderCalSection();
-    });
-
-    sec.querySelectorAll('.v10-add-search').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const item = searchResults[Number(btn.dataset.idx)];
-        if (item) { searchResults = []; addEntryToDay(item, 1); }
-      });
-    });
-
-    sec.querySelectorAll('.v10-quick-staple').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const st = PH_QUICK_STAPLES[Number(btn.dataset.idx)];
-        if (st) addEntryToDay(st, 1);
-      });
-    });
-
-    sec.querySelectorAll('.v10-pantry-item').forEach((chip) => {
-      chip.addEventListener('click', (e) => {
-        if (e.target.closest('.v10-pantry-del')) return;
-        const item = loadCalStore().customBarcodes[chip.dataset.code];
-        if (item) addEntryToDay(item, 1);
-      });
-    });
-    sec.querySelectorAll('.v10-pantry-del').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        deletePantryBarcode(btn.dataset.delCode);
-      });
-    });
-
-    sec.querySelectorAll('.v10-dup').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const orig = entries[Number(btn.dataset.idx)];
-        if (orig) addEntryToDay(orig, 1);
-      });
-    });
-    sec.querySelectorAll('.v10-del[data-del-id]').forEach((btn) => {
-      btn.addEventListener('click', () => deleteEntry(btn.dataset.delId));
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 4. Remove "PARTIAL PAYMENTS & RUNNING BALANCE" Card
+  // 2. Remove "PARTIAL PAYMENTS & RUNNING BALANCE" Card
   // --------------------------------------------------------------------------
   function hidePartialPaymentsCard() {
     const candidates = document.querySelectorAll('h1, h2, h3, h4, div, span, p');
@@ -6242,7 +4908,7 @@
         const hasOwnMarkers =
           /INCOMING\s+TRANSFERS\s+LOG|CARRYOVER\s+TO\s+NEXT\s+MONTH|Funding\s+Progress/i.test(txt);
         const containsOtherSections =
-          /EXPENSE\s+LEDGER|SISTER[- ]?IN[- ]?LAW|TOTAL\s+MONTH\s+BUDGET|CALORIE\s*&\s*PH\s+BARCODE/i.test(txt);
+          /EXPENSE\s+LEDGER|SISTER[- ]?IN[- ]?LAW|TOTAL\s+MONTH\s+BUDGET/i.test(txt);
 
         if (containsOtherSections) break;
         if (hasOwnMarkers) targetCard = card;
@@ -6257,7 +4923,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 5. Clean "GO 100% ONLINE & PIN SETTINGS" Modal
+  // 3. Clean "GO 100% ONLINE & PIN SETTINGS" Modal
   // --------------------------------------------------------------------------
   function cleanOnlineSettingsModal() {
     const allTextareas = document.querySelectorAll('textarea');
@@ -6321,7 +4987,7 @@
 
     let disconnectBtn = null;
     syncCard.querySelectorAll('button').forEach((btn) => {
-      if (btn.id === 'masa-v10-toggle-setup') return;
+      if (btn.id === 'masa-v101-toggle-setup') return;
       const t = (btn.textContent || '').trim();
       if (/Connect\s*&\s*Go\s*Online/i.test(t) || /Copy\s*Synced\s*Device\s*Link/i.test(t)) {
         setHidden(btn, shouldHide);
@@ -6357,10 +5023,10 @@
     }
 
     if (disconnectBtn && isConnected) {
-      let toggleBtn = syncCard.querySelector('#masa-v10-toggle-setup');
+      let toggleBtn = syncCard.querySelector('#masa-v101-toggle-setup');
       if (!toggleBtn) {
         toggleBtn = document.createElement('button');
-        toggleBtn.id = 'masa-v10-toggle-setup';
+        toggleBtn.id = 'masa-v101-toggle-setup';
         toggleBtn.type = 'button';
         toggleBtn.style.cssText =
           'cursor:pointer;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;background:transparent;border:1px solid rgba(255,255,255,0.18);color:#94a394;margin-left:8px;';
@@ -6377,7 +5043,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 6. 1 GB Sharded Receipt Storage (IndexedDB + `masa_receipts` Docs)
+  // 4. 1 GB Sharded Receipt Storage (IndexedDB + `masa_receipts` Docs)
   // --------------------------------------------------------------------------
   function openShardDb() {
     return new Promise((resolve, reject) => {
@@ -6529,12 +5195,12 @@
     const imgs = document.querySelectorAll('img[src*="data-masa-shard"]');
     imgs.forEach((img) => {
       const shardId = extractShardId(img.getAttribute('src') || img.src || '');
-      if (!shardId || img.dataset.v10Hydrating === shardId) return;
-      img.dataset.v10Hydrating = shardId;
+      if (!shardId || img.dataset.v101Hydrating === shardId) return;
+      img.dataset.v101Hydrating = shardId;
       fetchShardFromFirestore(shardId).then((dataUrl) => {
         if (dataUrl && img.isConnected) {
           img.src = dataUrl;
-          img.dataset.v10Hydrated = shardId;
+          img.dataset.v101Hydrated = shardId;
         }
       });
     });
@@ -6598,7 +5264,7 @@
       const targets = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (!key || key === SHARD_META_KEY || key === CAL_STORAGE_KEY || /firebase/i.test(key)) continue;
+        if (!key || key === SHARD_META_KEY || /firebase/i.test(key)) continue;
         const raw = localStorage.getItem(key);
         if (!raw || raw[0] !== '{' || !raw.includes('data:image/')) continue;
         try {
@@ -6690,6 +5356,9 @@
     const meterBox = meterHeading.closest('div')?.parentElement || meterHeading.parentElement;
     if (!meterBox) return;
 
+    const oldBar = meterBox.querySelector('#masa-v10-shard-bar');
+    if (oldBar) oldBar.remove();
+
     const meta = loadShardMeta();
     const shardValues = Object.values(meta.shards || {});
     const shardCount = shardValues.length;
@@ -6697,12 +5366,12 @@
     const shardMB = (shardKB / 1024).toFixed(2);
     const sig = `${shardCount}|${shardKB}|${isShardingNow}|${shardStatusMsg}`;
 
-    let bar = meterBox.querySelector('#masa-v10-shard-bar');
+    let bar = meterBox.querySelector('#masa-v101-shard-bar');
     if (bar && !forceUpdate && bar.dataset.sig === sig) return;
 
     if (!bar) {
       bar = document.createElement('div');
-      bar.id = 'masa-v10-shard-bar';
+      bar.id = 'masa-v101-shard-bar';
       bar.style.cssText =
         'margin-top:10px;padding-top:10px;border-top:1px solid rgba(57,255,20,0.18);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;color:#b7c9b8;';
       meterBox.appendChild(bar);
@@ -6715,29 +5384,31 @@
         <span>${shardCount} photo${shardCount === 1 ? '' : 's'} (${shardKB >= 1024 ? shardMB + ' MB' : shardKB + ' KB'} / 1,024 MB free)</span>
         ${shardStatusMsg ? `<div style="color:#c8ffc0;margin-top:3px;">${shardStatusMsg}</div>` : ''}
       </div>
-      <button type="button" id="masa-v10-offload-btn" ${isShardingNow ? 'disabled' : ''} style="cursor:pointer;border-radius:8px;padding:7px 13px;font-size:11.5px;font-weight:700;background:linear-gradient(135deg,#39ff14,#18d647);color:#041305;border:none;white-space:nowrap;opacity:${isShardingNow ? '0.6' : '1'};">
+      <button type="button" id="masa-v101-offload-btn" ${isShardingNow ? 'disabled' : ''} style="cursor:pointer;border-radius:8px;padding:7px 13px;font-size:11.5px;font-weight:700;background:linear-gradient(135deg,#39ff14,#18d647);color:#041305;border:none;white-space:nowrap;opacity:${isShardingNow ? '0.6' : '1'};">
         ${isShardingNow ? 'Moving to 1 GB...' : '⚡ Move Photos to 1 GB Storage'}
       </button>
     `;
 
-    bar.querySelector('#masa-v10-offload-btn')?.addEventListener('click', offloadAllReceiptsTo1GBShards);
+    bar.querySelector('#masa-v101-offload-btn')?.addEventListener('click', offloadAllReceiptsTo1GBShards);
   }
 
   // --------------------------------------------------------------------------
-  // 7. Live Version Pill (Tap to Clear Stale PWA Cache & Reload)
+  // 5. Live Version Pill (Tap to Clear Stale PWA Cache & Reload)
   // --------------------------------------------------------------------------
   function ensureLiveBadge() {
     if (document.getElementById(BADGE_ID) || !document.body) return;
-    const oldBadge = document.getElementById('masa-v94-live-badge');
-    if (oldBadge) oldBadge.remove();
+    ['masa-v10-live-badge', 'masa-v94-live-badge'].forEach((id) => {
+      const old = document.getElementById(id);
+      if (old) old.remove();
+    });
 
     const btn = document.createElement('button');
     btn.id = BADGE_ID;
     btn.type = 'button';
-    btn.title = 'v10 active — tap to clear PWA cache and pull latest update';
-    btn.textContent = 'v10 ✓';
+    btn.title = 'v10.1 active — tap to clear PWA cache and pull latest update';
+    btn.textContent = 'v10.1 ✓';
     btn.addEventListener('click', async () => {
-      if (!confirm('Clear cached app files and pull the latest MASA update? (All budget & calorie data stays safe.)')) return;
+      if (!confirm('Clear cached app files and pull the latest MASA update? (All budget data stays safe.)')) return;
       btn.textContent = 'Updating...';
       try {
         if (navigator.serviceWorker) {
@@ -6755,23 +5426,20 @@
   }
 
   // --------------------------------------------------------------------------
-  // 8. Lightweight Coordinator (Zero MutationObserver on document.body)
+  // 6. Lightweight Coordinator (Zero MutationObserver on document.body)
   // --------------------------------------------------------------------------
   function runUiPass() {
     if (document.hidden) return;
     injectStyles();
+    removeLegacyCalorieNodes();
     ensureLiveBadge();
     hidePartialPaymentsCard();
     cleanOnlineSettingsModal();
     hydrateShardedImages();
     enhanceReceiptGalleryMeter(false);
-    if (!isLockScreenVisible() && !document.getElementById(SECTION_ID)) {
-      renderCalSection();
-      syncCalorieWithCloud(false);
-    }
   }
 
-  function bootV10() {
+  function bootV101() {
     let clickTimer = null;
     document.addEventListener(
       'click',
@@ -6782,24 +5450,13 @@
       true
     );
 
-    window.addEventListener('focus', () => {
-      if (!isLockScreenVisible()) syncCalorieWithCloud(false);
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && !isLockScreenVisible()) syncCalorieWithCloud(false);
-    });
-
-    setTimeout(runUiPass, 300);
-    setTimeout(() => { if (!isLockScreenVisible()) syncCalorieWithCloud(false); }, 1500);
+    setTimeout(runUiPass, 250);
     setInterval(runUiPass, 1800);
-    setInterval(() => {
-      if (!document.hidden && !isLockScreenVisible()) syncCalorieWithCloud(false);
-    }, 8000);
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootV10);
+    document.addEventListener('DOMContentLoaded', bootV101);
   } else {
-    bootV10();
+    bootV101();
   }
 })();
