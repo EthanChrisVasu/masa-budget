@@ -4648,3 +4648,1953 @@
     startV6();
   }
 })();
+/* ==========================================================================
+   MASA VAULT — v8.2 MODULE: INBUILT CALORIE & PH BARCODE TRACKER SECTION
+   - Native full-width dashboard section (mounted below SIL Payback Tracker)
+   - Zero MutationObserver loops; lazy-loads camera scanner & label OCR on tap
+   - Live rear-camera barcode scanner (PH 480* EAN-13, EAN-8, UPC-A/E, CODE-128)
+   - 2-tier lookup: Synced PH Pantry Cache -> Open Food Facts API v2 -> Label OCR
+   - 7-day calorie mini-chart, macro bars, Auto-Log, Quick PH Staples, +1 Repeat
+   ========================================================================== */
+(function initMasaCalorieSectionV82() {
+  if (window.__MASA_CALORIE_SECTION_V82__) return;
+  window.__MASA_CALORIE_SECTION_V82__ = true;
+
+  const SECTION_ID = 'masa-v82-calorie-section';
+  const STORAGE_KEY = 'masa_calorie_vault_v8';
+  const SCANNER_EL_ID = 'masa-v82-qr-reader';
+
+  const PH_QUICK_STAPLES = [
+    { name: 'White Rice (1 cup cooked)', cal: 205, p: 4.3, c: 44.5, f: 0.4, serving: '1 cup (158g)' },
+    { name: 'Boiled Egg (1 large)', cal: 78, p: 6.3, c: 0.6, f: 5.3, serving: '1 egg' },
+    { name: 'Chicken Breast (100g cooked)', cal: 165, p: 31, c: 0, f: 3.6, serving: '100g' },
+    { name: 'Rolled Oats (50g dry)', cal: 190, p: 6.5, c: 34, f: 3.5, serving: '50g' },
+    { name: 'Century Tuna Flakes in Oil (1 can)', cal: 220, p: 24, c: 2, f: 13, serving: '155g can' },
+    { name: 'Samyang Buldak Carbonara (1 pack)', cal: 550, p: 8, c: 84, f: 20, serving: '130g pack' }
+  ];
+
+  let activeDate = getLocalDateStr(new Date());
+  let isCollapsed = false;
+  let activeChipTab = 'staples'; // 'staples' | 'pantry'
+  let scannerInstance = null;
+  let isScannerRunning = false;
+  let scanCooldown = false;
+  let toastMsg = '';
+  let lastLoggedEntryId = null;
+  let pendingUnknownBarcode = null;
+  let previewItem = null;
+  let searchResults = [];
+  let isSearching = false;
+
+  const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+  function getLocalDateStr(d) {
+    const dt = d instanceof Date ? d : new Date(d);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function shiftDate(dateStr, deltaDays) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return getLocalDateStr(new Date(y, m - 1, d + deltaDays));
+  }
+
+  function formatDisplayDate(dateStr) {
+    const today = getLocalDateStr(new Date());
+    if (dateStr === today) return 'Today';
+    if (dateStr === shiftDate(today, -1)) return 'Yesterday';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function formatShortDay(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' });
+  }
+
+  function escHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function isLockScreenVisible() {
+    const nodes = document.querySelectorAll('div, section');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.id === SECTION_ID) continue;
+      const st = window.getComputedStyle(el);
+      if (st.position === 'fixed' && st.display !== 'none' && st.visibility !== 'hidden') {
+        if (/vault\s+locked|enter\s+pin|unlock\s+vault/i.test(el.textContent || '')) return true;
+      }
+    }
+    return false;
+  }
+
+  function findVaultState() {
+    const candidates = [
+      window.vaultData,
+      window.appData,
+      window.budgetData,
+      window.state,
+      window.data,
+      window.DB
+    ].filter((obj) => obj && typeof obj === 'object');
+
+    for (const obj of candidates) {
+      if (obj.months || obj.expenses || obj.items || obj.transfers) {
+        return { obj, storageKey: null };
+      }
+    }
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || key === STORAGE_KEY || key.startsWith('masa_surplus_v7_') || key.startsWith('masa_shard_') || /firebase/i.test(key)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw || raw[0] !== '{') continue;
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && (parsed.months || parsed.expenses || parsed.items || parsed.transfers)) {
+            return { obj: parsed, storageKey: key };
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return { obj: null, storageKey: null };
+  }
+
+  function triggerCloudSync() {
+    const fns = [
+      window.saveToCloud,
+      window.syncToCloud,
+      window.pushToCloud,
+      window.saveVault,
+      window.saveState,
+      window.saveData
+    ];
+    for (const fn of fns) {
+      if (typeof fn === 'function') {
+        try { fn(); break; } catch (_) {}
+      }
+    }
+  }
+
+  function loadStore() {
+    const { obj } = findVaultState();
+    let data = null;
+    if (obj && obj.calorieVaultV8 && typeof obj.calorieVaultV8 === 'object') {
+      data = obj.calorieVaultV8;
+    } else {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) data = JSON.parse(raw);
+      } catch (_) {}
+    }
+    if (!data || typeof data !== 'object') data = {};
+    if (!data.goals || typeof data.goals !== 'object') {
+      data.goals = { cal: 2000, p: 130, c: 220, f: 65 };
+    }
+    if (typeof data.autoLog !== 'boolean') data.autoLog = true;
+    if (!data.logs || typeof data.logs !== 'object') data.logs = {};
+    if (!data.customBarcodes || typeof data.customBarcodes !== 'object') data.customBarcodes = {};
+    return data;
+  }
+
+  function saveStore(data) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+
+    const { obj, storageKey } = findVaultState();
+    if (obj) {
+      obj.calorieVaultV8 = data;
+      if (storageKey) {
+        try { localStorage.setItem(storageKey, JSON.stringify(obj)); } catch (_) {}
+      }
+      triggerCloudSync();
+    }
+  }
+
+  function getDayEntries(store, dateStr) {
+    return Array.isArray(store.logs[dateStr]) ? store.logs[dateStr] : [];
+  }
+
+  function getDayTotals(store, dateStr) {
+    return getDayEntries(store, dateStr).reduce(
+      (acc, it) => ({
+        cal: Math.round(acc.cal + (Number(it.cal) || 0)),
+        p: round1(acc.p + (Number(it.p) || 0)),
+        c: round1(acc.c + (Number(it.c) || 0)),
+        f: round1(acc.f + (Number(it.f) || 0))
+      }),
+      { cal: 0, p: 0, c: 0, f: 0 }
+    );
+  }
+
+  function addEntryToDay(item, servings = 1) {
+    const mult = Number(servings) > 0 ? Number(servings) : 1;
+    const store = loadStore();
+    if (!Array.isArray(store.logs[activeDate])) store.logs[activeDate] = [];
+
+    const entry = {
+      id: 'cal_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+      name: item.name || 'Scanned Item',
+      brand: item.brand || '',
+      barcode: item.barcode || '',
+      serving: mult === 1 ? (item.serving || '1 serving') : `${mult} × ${item.serving || '1 serving'}`,
+      cal: Math.round((Number(item.cal) || 0) * mult),
+      p: round1((Number(item.p) || 0) * mult),
+      c: round1((Number(item.c) || 0) * mult),
+      f: round1((Number(item.f) || 0) * mult)
+    };
+
+    store.logs[activeDate].unshift(entry);
+    saveStore(store);
+    lastLoggedEntryId = entry.id;
+    toastMsg = `Logged ${entry.name} (+${entry.cal} kcal)`;
+    renderSection();
+  }
+
+  function deleteEntry(entryId) {
+    const store = loadStore();
+    store.logs[activeDate] = getDayEntries(store, activeDate).filter((e) => e.id !== entryId);
+    saveStore(store);
+    if (lastLoggedEntryId === entryId) lastLoggedEntryId = null;
+    renderSection();
+  }
+
+  function deletePantryBarcode(code) {
+    const store = loadStore();
+    if (store.customBarcodes[code]) {
+      delete store.customBarcodes[code];
+      saveStore(store);
+      toastMsg = `Removed saved item #${code} from PH Pantry.`;
+      renderSection();
+    }
+  }
+
+  // Lazy-load libraries only on user action
+  function ensureHtml5QrCode() {
+    if (window.Html5Qrcode) return Promise.resolve(window.Html5Qrcode);
+    return new Promise((resolve, reject) => {
+      const existing = document.getElementById('masa-v82-html5qr-cdn');
+      if (existing) {
+        const timer = setInterval(() => {
+          if (window.Html5Qrcode) { clearInterval(timer); resolve(window.Html5Qrcode); }
+        }, 150);
+        setTimeout(() => { clearInterval(timer); reject(new Error('Scanner load timeout')); }, 15000);
+        return;
+      }
+      const s = document.createElement('script');
+      s.id = 'masa-v82-html5qr-cdn';
+      s.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+      s.onload = () => (window.Html5Qrcode ? resolve(window.Html5Qrcode) : reject(new Error('No Html5Qrcode')));
+      s.onerror = () => reject(new Error('Failed to load barcode scanner library'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensureTesseract() {
+    if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
+      return Promise.resolve(window.Tesseract);
+    }
+    return new Promise((resolve, reject) => {
+      const existing = document.getElementById('masa-v82-tesseract-cdn') || document.getElementById('masa-v74-tesseract-cdn');
+      if (existing) {
+        const timer = setInterval(() => {
+          if (window.Tesseract) { clearInterval(timer); resolve(window.Tesseract); }
+        }, 200);
+        setTimeout(() => { clearInterval(timer); reject(new Error('OCR timeout')); }, 15000);
+        return;
+      }
+      const s = document.createElement('script');
+      s.id = 'masa-v82-tesseract-cdn';
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('No Tesseract')));
+      s.onerror = () => reject(new Error('Failed to load OCR'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function normalizeOffProduct(barcode, prod) {
+    if (!prod || typeof prod !== 'object') return null;
+    const n = prod.nutriments || {};
+    const kcalServing = Number(n['energy-kcal_serving']);
+    const kcal100 =
+      Number(n['energy-kcal_100g']) ||
+      (Number(n['energy-kj_100g']) > 0 ? Number(n['energy-kj_100g']) / 4.184 : 0) ||
+      (Number(n.energy_100g) > 0 ? Number(n.energy_100g) / 4.184 : 0);
+
+    const servingQty = Number(prod.serving_quantity) || 0;
+    let cal = 0, p = 0, c = 0, f = 0;
+    let servingLabel = prod.serving_size || (servingQty > 0 ? `${servingQty}g` : '100g');
+
+    if (kcalServing > 0) {
+      cal = Math.round(kcalServing);
+      p = round1(Number(n.proteins_serving) || (servingQty > 0 ? (Number(n.proteins_100g) || 0) * (servingQty / 100) : 0));
+      c = round1(Number(n.carbohydrates_serving) || (servingQty > 0 ? (Number(n.carbohydrates_100g) || 0) * (servingQty / 100) : 0));
+      f = round1(Number(n.fat_serving) || (servingQty > 0 ? (Number(n.fat_100g) || 0) * (servingQty / 100) : 0));
+    } else if (kcal100 > 0) {
+      const factor = servingQty > 0 ? servingQty / 100 : 1;
+      cal = Math.round(kcal100 * factor);
+      p = round1((Number(n.proteins_100g) || 0) * factor);
+      c = round1((Number(n.carbohydrates_100g) || 0) * factor);
+      f = round1((Number(n.fat_100g) || 0) * factor);
+      if (servingQty <= 0) servingLabel = '100g';
+    }
+
+    const name = String(prod.product_name || prod.generic_name || '').trim();
+    if (!name && cal <= 0) return null;
+
+    return {
+      barcode: String(barcode || prod.code || ''),
+      name: name || `Product ${barcode}`,
+      brand: String(prod.brands || '').split(',')[0].trim(),
+      serving: servingLabel,
+      cal, p, c, f,
+      source: 'Open Food Facts'
+    };
+  }
+
+  async function lookupBarcode(rawCode) {
+    const code = String(rawCode || '').replace(/[^0-9A-Za-z]/g, '').trim();
+    if (!code) return;
+
+    const store = loadStore();
+    if (store.customBarcodes[code]) {
+      handleFoundProduct({ ...store.customBarcodes[code], barcode: code, source: 'Saved PH Pantry' }, store.autoLog);
+      return;
+    }
+
+    toastMsg = `Looking up barcode ${code}...`;
+    renderSection();
+
+    try {
+      const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(
+        code
+      )}?fields=code,product_name,generic_name,brands,serving_size,serving_quantity,nutriments`;
+      const resp = await fetch(url);
+      const json = await resp.json();
+
+      if (json && json.status === 1 && json.product) {
+        const normalized = normalizeOffProduct(code, json.product);
+        if (normalized && normalized.cal > 0) {
+          store.customBarcodes[code] = normalized;
+          saveStore(store);
+          handleFoundProduct(normalized, store.autoLog);
+          return;
+        }
+      }
+
+      previewItem = null;
+      pendingUnknownBarcode = {
+        barcode: code,
+        name: json?.product?.product_name || '',
+        brand: json?.product?.brands ? String(json.product.brands).split(',')[0].trim() : '',
+        serving: json?.product?.serving_size || '1 serving',
+        cal: '', p: '', c: '', f: ''
+      };
+      toastMsg = `Barcode ${code} isn't in Open Food Facts yet — snap its Nutrition Label or enter once to save to your PH Pantry.`;
+      renderSection();
+    } catch (_) {
+      toastMsg = `Offline or lookup failed for ${code} — save it below so it works offline anytime.`;
+      pendingUnknownBarcode = { barcode: code, name: '', brand: '', serving: '1 serving', cal: '', p: '', c: '', f: '' };
+      renderSection();
+    }
+  }
+
+  function handleFoundProduct(item, autoLog) {
+    pendingUnknownBarcode = null;
+    if (navigator.vibrate) {
+      try { navigator.vibrate(70); } catch (_) {}
+    }
+    if (autoLog) {
+      previewItem = null;
+      addEntryToDay(item, 1);
+    } else {
+      previewItem = item;
+      toastMsg = `Found: ${item.name} (${item.cal} kcal / ${item.serving})`;
+      renderSection();
+    }
+  }
+
+  async function searchOffByName(query) {
+    const q = String(query || '').trim();
+    if (q.length < 2) return;
+    isSearching = true;
+    searchResults = [];
+    renderSection();
+
+    try {
+      const url = `https://ph.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+        q
+      )}&search_simple=1&action=process&json=1&page_size=8&fields=code,product_name,brands,serving_size,serving_quantity,nutriments`;
+      const resp = await fetch(url);
+      const json = await resp.json();
+      const prods = Array.isArray(json?.products) ? json.products : [];
+      searchResults = prods
+        .map((p) => normalizeOffProduct(p.code, p))
+        .filter((item) => item && item.cal > 0)
+        .slice(0, 6);
+      if (!searchResults.length) {
+        toastMsg = `No Open Food Facts PH matches for "${q}" — try scanning the barcode or adding a Custom Food.`;
+      }
+    } catch (_) {
+      toastMsg = 'Search failed — check internet connection.';
+    } finally {
+      isSearching = false;
+      renderSection();
+    }
+  }
+
+  async function scanNutritionLabelFile(file) {
+    if (!file) return;
+    toastMsg = 'Scanning Nutrition Facts label...';
+    renderSection();
+    try {
+      const tess = await ensureTesseract();
+      const res = await tess.recognize(file, 'eng');
+      const text = res?.data?.text || res?.text || '';
+
+      const calMatch = text.match(/(?:calories|energy)\s*[:\-]?\s*(\d{1,4})\s*(?:kcal)?/i);
+      const proMatch = text.match(/protein\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*g/i);
+      const carbMatch = text.match(/(?:total\s+)?carb(?:ohydrate)?s?\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*g/i);
+      const fatMatch = text.match(/(?:total\s+)?fat\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*g/i);
+
+      if (!pendingUnknownBarcode) {
+        pendingUnknownBarcode = { barcode: '', name: '', brand: '', serving: '1 serving', cal: '', p: '', c: '', f: '' };
+      }
+      if (calMatch) pendingUnknownBarcode.cal = Number(calMatch[1]);
+      if (proMatch) pendingUnknownBarcode.p = Number(proMatch[1]);
+      if (carbMatch) pendingUnknownBarcode.c = Number(carbMatch[1]);
+      if (fatMatch) pendingUnknownBarcode.f = Number(fatMatch[1]);
+
+      toastMsg = calMatch
+        ? `Label OCR read ${calMatch[1]} kcal — confirm name & click Save & Log.`
+        : 'Label OCR finished — verify or fill in any missed fields.';
+      renderSection();
+    } catch (_) {
+      toastMsg = 'Label OCR could not read image — type the numbers directly.';
+      renderSection();
+    }
+  }
+
+  async function startCameraScanner() {
+    if (isScannerRunning) return;
+    const camWrap = document.getElementById('v82-cam-wrap');
+    if (camWrap) camWrap.style.display = 'block';
+    const targetEl = document.getElementById(SCANNER_EL_ID);
+    if (!targetEl) return;
+
+    toastMsg = 'Starting rear camera scanner...';
+    updateToastOnly();
+
+    try {
+      const Html5Qrcode = await ensureHtml5QrCode();
+      const formats = window.Html5QrcodeSupportedFormats
+        ? [
+            window.Html5QrcodeSupportedFormats.EAN_13,
+            window.Html5QrcodeSupportedFormats.EAN_8,
+            window.Html5QrcodeSupportedFormats.UPC_A,
+            window.Html5QrcodeSupportedFormats.UPC_E,
+            window.Html5QrcodeSupportedFormats.CODE_128
+          ]
+        : undefined;
+
+      scannerInstance = new Html5Qrcode(SCANNER_EL_ID, {
+        formatsToSupport: formats,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false
+      });
+
+      isScannerRunning = true;
+      updateScannerButtons();
+      await scannerInstance.start(
+        { facingMode: 'environment' },
+        { fps: 12, qrbox: { width: 260, height: 120 }, aspectRatio: 1.7 },
+        async (decodedText) => {
+          if (scanCooldown) return;
+          scanCooldown = true;
+          await stopCameraScanner();
+          await lookupBarcode(decodedText);
+          setTimeout(() => { scanCooldown = false; }, 1400);
+        },
+        () => {}
+      );
+      toastMsg = 'Point camera at any grocery barcode (480... PH EAN-13 / UPC)';
+      updateToastOnly();
+    } catch (err) {
+      isScannerRunning = false;
+      if (camWrap) camWrap.style.display = 'none';
+      toastMsg = `Camera unavailable (${err?.message || 'check permission'}). Use Barcode Photo or type the digits below.`;
+      renderSection();
+    }
+  }
+
+  async function stopCameraScanner() {
+    if (scannerInstance && isScannerRunning) {
+      try { await scannerInstance.stop(); } catch (_) {}
+      try { await scannerInstance.clear(); } catch (_) {}
+    }
+    scannerInstance = null;
+    isScannerRunning = false;
+    updateScannerButtons();
+  }
+
+  async function scanBarcodeFromPhoto(file) {
+    if (!file) return;
+    try {
+      await stopCameraScanner();
+      const Html5Qrcode = await ensureHtml5QrCode();
+      const tempId = 'masa-v82-photo-scan-tmp';
+      let tmp = document.getElementById(tempId);
+      if (!tmp) {
+        tmp = document.createElement('div');
+        tmp.id = tempId;
+        tmp.style.display = 'none';
+        document.body.appendChild(tmp);
+      }
+      const qr = new Html5Qrcode(tempId, { verbose: false });
+      const decoded = await qr.scanFile(file, false);
+      try { qr.clear(); } catch (_) {}
+      if (decoded) await lookupBarcode(decoded);
+    } catch (_) {
+      toastMsg = 'Could not read a barcode from that photo — try a closer shot or type the barcode digits.';
+      renderSection();
+    }
+  }
+
+  function updateScannerButtons() {
+    const startBtn = document.getElementById('v82-start-cam');
+    const stopBtn = document.getElementById('v82-stop-cam');
+    const box = document.getElementById('v82-cam-wrap');
+    if (startBtn) startBtn.style.display = isScannerRunning ? 'none' : 'inline-flex';
+    if (stopBtn) stopBtn.style.display = isScannerRunning ? 'inline-flex' : 'none';
+    if (box) box.style.display = isScannerRunning ? 'block' : 'none';
+  }
+
+  function updateToastOnly() {
+    const el = document.getElementById('v82-live-toast');
+    if (el) {
+      el.style.display = toastMsg ? 'flex' : 'none';
+      const txt = el.querySelector('.v82-toast-txt');
+      if (txt) txt.textContent = toastMsg;
+    }
+  }
+
+  function injectStyles() {
+    if (document.getElementById('masa-v82-cal-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'masa-v82-cal-styles';
+    style.textContent = `
+      #${SECTION_ID} {
+        position: relative;
+        width: 100%;
+        margin: 22px auto 28px;
+        padding: 20px 22px;
+        border-radius: 16px;
+        background: radial-gradient(120% 100% at 12% 0%, rgba(57, 255, 20, 0.08), rgba(9, 14, 10, 0.96) 52%, #070a08 100%);
+        border: 1px solid rgba(57, 255, 20, 0.24);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(160, 255, 140, 0.12);
+        color: #e8f5e9;
+        font-family: inherit;
+        box-sizing: border-box;
+      }
+      #${SECTION_ID}::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 28px;
+        right: 28px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(57, 255, 20, 0.6), rgba(56, 189, 248, 0.3), transparent);
+        pointer-events: none;
+      }
+      #${SECTION_ID} .v82-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      #${SECTION_ID} .v82-title-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      #${SECTION_ID} .v82-badge {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(57, 255, 20, 0.14);
+        border: 1px solid rgba(57, 255, 20, 0.35);
+        color: #39ff14;
+      }
+      #${SECTION_ID} .v82-title {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #ffffff;
+      }
+      #${SECTION_ID} .v82-nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      #${SECTION_ID} .v82-btn {
+        cursor: pointer;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 8px 13px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.04);
+        color: #dbe8dc;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+      #${SECTION_ID} .v82-btn:hover { border-color: rgba(57, 255, 20, 0.48); background: rgba(57, 255, 20, 0.09); color: #fff; }
+      #${SECTION_ID} .v82-btn.primary {
+        background: linear-gradient(135deg, #39ff14, #17d646);
+        color: #041305;
+        border-color: #39ff14;
+      }
+      #${SECTION_ID} .v82-btn.primary:hover { filter: brightness(1.06); color: #031004; }
+      #${SECTION_ID} .v82-btn.sm { padding: 5px 10px; font-size: 11px; }
+      #${SECTION_ID} .v82-body { margin-top: 16px; }
+      #${SECTION_ID} .v82-top-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      @media (max-width: 820px) {
+        #${SECTION_ID} .v82-top-grid { grid-template-columns: 1fr; }
+      }
+      #${SECTION_ID} .v82-summary {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+      @media (max-width: 580px) {
+        #${SECTION_ID} .v82-summary { grid-template-columns: repeat(2, 1fr); }
+      }
+      #${SECTION_ID} .v82-card {
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 11px;
+        padding: 10px 12px;
+      }
+      #${SECTION_ID} .v82-card-lbl {
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: #8ea490;
+      }
+      #${SECTION_ID} .v82-card-val {
+        font-size: 17px;
+        font-weight: 800;
+        margin-top: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      #${SECTION_ID} .v82-bar-bg {
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        margin-top: 7px;
+        overflow: hidden;
+      }
+      #${SECTION_ID} .v82-bar-fill { height: 100%; border-radius: 999px; }
+      #${SECTION_ID} .v82-week {
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 11px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      #${SECTION_ID} .v82-week-bars {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+        align-items: end;
+        height: 44px;
+        margin-top: 8px;
+      }
+      #${SECTION_ID} .v82-wcol {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        cursor: pointer;
+      }
+      #${SECTION_ID} .v82-wtrack {
+        width: 100%;
+        max-width: 18px;
+        height: 30px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.07);
+        display: flex;
+        align-items: flex-end;
+        overflow: hidden;
+      }
+      #${SECTION_ID} .v82-wfill {
+        width: 100%;
+        border-radius: 4px;
+        background: #39ff14;
+      }
+      #${SECTION_ID} .v82-wlbl { font-size: 9px; color: #8ea490; }
+      #${SECTION_ID} .v82-wcol.active .v82-wlbl { color: #39ff14; font-weight: 800; }
+      #${SECTION_ID} .v82-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      #${SECTION_ID} .v82-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #b7c9b8;
+        margin-left: auto;
+        cursor: pointer;
+      }
+      #${SECTION_ID} .v82-cam-wrap {
+        display: none;
+        max-width: 480px;
+        margin: 0 auto 12px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid rgba(57, 255, 20, 0.42);
+        background: #000;
+      }
+      #${SECTION_ID} .v82-input-row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      #${SECTION_ID} input[type="text"],
+      #${SECTION_ID} input[type="number"] {
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 9px;
+        color: #fff;
+        padding: 8px 11px;
+        font-size: 12.5px;
+        box-sizing: border-box;
+      }
+      #${SECTION_ID} input:focus { outline: none; border-color: #39ff14; }
+      #${SECTION_ID} .v82-toast {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        padding: 8px 12px;
+        border-radius: 9px;
+        background: rgba(57, 255, 20, 0.09);
+        border: 1px solid rgba(57, 255, 20, 0.3);
+        color: #c8ffc0;
+        margin-bottom: 12px;
+      }
+      #${SECTION_ID} .v82-box {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(57, 255, 20, 0.25);
+        border-radius: 11px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+      }
+      #${SECTION_ID} .v82-form-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin: 8px 0;
+      }
+      @media (max-width: 560px) {
+        #${SECTION_ID} .v82-form-grid { grid-template-columns: repeat(2, 1fr); }
+      }
+      #${SECTION_ID} .v82-tabs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      #${SECTION_ID} .v82-tab {
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: transparent;
+        color: #93a893;
+      }
+      #${SECTION_ID} .v82-tab.active {
+        background: rgba(57, 255, 20, 0.16);
+        border-color: rgba(57, 255, 20, 0.45);
+        color: #39ff14;
+      }
+      #${SECTION_ID} .v82-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      #${SECTION_ID} .v82-chip {
+        cursor: pointer;
+        font-size: 11.5px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #cbd5cb;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #${SECTION_ID} .v82-chip:hover { border-color: #39ff14; color: #39ff14; }
+      #${SECTION_ID} .v82-list { display: flex; flex-direction: column; gap: 7px; }
+      #${SECTION_ID} .v82-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 13px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+      }
+      #${SECTION_ID} .v82-row-title { font-size: 13.5px; font-weight: 700; color: #f1f8f1; }
+      #${SECTION_ID} .v82-row-sub { font-size: 11px; color: #8ea490; margin-top: 2px; }
+      #${SECTION_ID} .v82-row-right { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+      #${SECTION_ID} .v82-kcal { font-size: 14.5px; font-weight: 800; color: #39ff14; font-variant-numeric: tabular-nums; }
+      #${SECTION_ID} .v82-icon-btn {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #9bb09b;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 7px;
+      }
+      #${SECTION_ID} .v82-icon-btn:hover { border-color: #39ff14; color: #39ff14; }
+      #${SECTION_ID} .v82-icon-btn.del:hover { border-color: #f87171; color: #f87171; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // Mount natively inside the main dashboard right below Sister-in-Law Payback Tracker
+  function findDashboardMountPoint() {
+    // 1. Prefer right after the Sister-in-Law Payback Tracker card
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, div, span')).filter((el) => {
+      if (el.closest('#' + SECTION_ID)) return false;
+      const t = (el.textContent || '').trim();
+      return t.length < 60 && /SISTER[- ]?IN[- ]?LAW\s+PAYBACK/i.test(t);
+    });
+
+    for (const h of headings) {
+      let card = h.parentElement;
+      for (let d = 0; d < 6 && card && card !== document.body; d++) {
+        const cls = String(card.className || '');
+        const hasHistory = /PAYBACK HISTORY|TOTAL GIVEN SO FAR/i.test(card.textContent || '');
+        if (hasHistory && card.parentElement && card.parentElement !== document.body && (cls.includes('rounded') || cls.includes('border') || card.tagName === 'SECTION')) {
+          return { parent: card.parentElement, after: card };
+        }
+        card = card.parentElement;
+      }
+    }
+
+    // 2. Fallback: right after the main Expense Ledger table card
+    const table = document.querySelector('table');
+    if (table) {
+      let card = table.parentElement;
+      for (let d = 0; d < 4 && card && card !== document.body; d++) {
+        if (card.parentElement && card.parentElement !== document.body && card.clientWidth > 500) {
+          return { parent: card.parentElement, after: card };
+        }
+        card = card.parentElement;
+      }
+    }
+
+    const mainEl = document.querySelector('main, #app, .max-w-7xl, .max-w-6xl, .container');
+    return { parent: mainEl || document.body, after: null };
+  }
+
+  function ensureMounted() {
+    if (isLockScreenVisible()) return null;
+    injectStyles();
+
+    let sec = document.getElementById(SECTION_ID);
+    if (sec && sec.isConnected) return sec;
+
+    const mount = findDashboardMountPoint();
+    if (!mount.parent) return null;
+
+    sec = document.createElement('section');
+    sec.id = SECTION_ID;
+    if (mount.after && mount.after.parentNode === mount.parent) {
+      mount.parent.insertBefore(sec, mount.after.nextSibling);
+    } else {
+      mount.parent.appendChild(sec);
+    }
+    return sec;
+  }
+
+  function renderSection() {
+    const sec = ensureMounted();
+    if (!sec) return;
+
+    const store = loadStore();
+    const totals = getDayTotals(store, activeDate);
+    const entries = getDayEntries(store, activeDate);
+    const calPct = Math.min(100, Math.round((totals.cal / Math.max(1, store.goals.cal)) * 100));
+    const pPct = Math.min(100, Math.round((totals.p / Math.max(1, store.goals.p)) * 100));
+    const cPct = Math.min(100, Math.round((totals.c / Math.max(1, store.goals.c)) * 100));
+    const fPct = Math.min(100, Math.round((totals.f / Math.max(1, store.goals.f)) * 100));
+    const calLeft = store.goals.cal - totals.cal;
+
+    // 7-day strip ending today
+    const todayStr = getLocalDateStr(new Date());
+    const last7 = [];
+    let weekSum = 0, weekDaysWithData = 0;
+    for (let i = 6; i >= 0; i--) {
+      const ds = shiftDate(todayStr, -i);
+      const t = getDayTotals(store, ds);
+      if (t.cal > 0) { weekSum += t.cal; weekDaysWithData++; }
+      last7.push({
+        date: ds,
+        day: formatShortDay(ds),
+        cal: t.cal,
+        pct: Math.min(100, Math.round((t.cal / Math.max(1, store.goals.cal)) * 100))
+      });
+    }
+    const weekAvg = weekDaysWithData > 0 ? Math.round(weekSum / weekDaysWithData) : 0;
+
+    const savedPantryItems = Object.values(store.customBarcodes || {});
+
+    const previewHtml = previewItem
+      ? `<div class="v82-box">
+          <div style="font-size:13.5px;font-weight:700;color:#39ff14;">${escHtml(previewItem.name)} ${
+            previewItem.brand ? `<span style="color:#8ea490;font-weight:500;">· ${escHtml(previewItem.brand)}</span>` : ''
+          }</div>
+          <div style="font-size:12px;color:#b7c9b8;margin:4px 0 9px;">
+            ${previewItem.cal} kcal · P ${previewItem.p}g · C ${previewItem.c}g · F ${previewItem.f}g (${escHtml(previewItem.serving)})
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <span style="font-size:11.5px;color:#8ea490;">Servings:</span>
+            <input type="number" id="v82-preview-servings" value="1" step="0.5" min="0.25" style="width:76px;padding:6px 8px;" />
+            <button type="button" class="v82-btn primary sm" id="v82-confirm-preview">+ Add to ${formatDisplayDate(activeDate)}</button>
+            <button type="button" class="v82-btn sm" id="v82-cancel-preview">Cancel</button>
+          </div>
+        </div>`
+      : '';
+
+    const unknownHtml = pendingUnknownBarcode
+      ? `<div class="v82-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <strong style="font-size:12.5px;color:#fbbf24;">Save PH Food Item ${
+              pendingUnknownBarcode.barcode ? `(Barcode #${escHtml(pendingUnknownBarcode.barcode)})` : ''
+            }</strong>
+            <label class="v82-btn sm" style="cursor:pointer;">
+              📷 Scan Nutrition Label (OCR)
+              <input type="file" id="v82-label-ocr-input" accept="image/*" capture="environment" style="display:none;" />
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:8px;">
+            <input type="text" id="v82-new-name" placeholder="Food name (e.g. Lucky Me Pancit Canton)" value="${escHtml(pendingUnknownBarcode.name)}" />
+            <input type="text" id="v82-new-serving" placeholder="Serving (e.g. 1 pack)" value="${escHtml(pendingUnknownBarcode.serving)}" />
+          </div>
+          <div class="v82-form-grid">
+            <input type="number" id="v82-new-cal" placeholder="Calories (kcal)" value="${escHtml(pendingUnknownBarcode.cal)}" />
+            <input type="number" id="v82-new-p" step="0.1" placeholder="Protein (g)" value="${escHtml(pendingUnknownBarcode.p)}" />
+            <input type="number" id="v82-new-c" step="0.1" placeholder="Carbs (g)" value="${escHtml(pendingUnknownBarcode.c)}" />
+            <input type="number" id="v82-new-f" step="0.1" placeholder="Fat (g)" value="${escHtml(pendingUnknownBarcode.f)}" />
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="v82-btn primary sm" id="v82-save-new-item">Save & Log Now</button>
+            <button type="button" class="v82-btn sm" id="v82-cancel-new-item">Cancel</button>
+          </div>
+        </div>`
+      : '';
+
+    const searchHtml = searchResults.length
+      ? `<div class="v82-box">
+          <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#8ea490;margin-bottom:8px;">Open Food Facts PH Results</div>
+          <div class="v82-list">
+            ${searchResults
+              .map(
+                (item, idx) => `
+              <div class="v82-row">
+                <div>
+                  <div class="v82-row-title">${escHtml(item.name)}</div>
+                  <div class="v82-row-sub">${escHtml(item.brand || 'PH Product')} · ${escHtml(item.serving)} · P ${item.p}g · C ${item.c}g · F ${item.f}g</div>
+                </div>
+                <div class="v82-row-right">
+                  <span class="v82-kcal">${item.cal} kcal</span>
+                  <button type="button" class="v82-btn primary sm v82-add-search" data-idx="${idx}">+ Add</button>
+                </div>
+              </div>`
+              )
+              .join('')}
+          </div>
+        </div>`
+      : '';
+
+    const chipsHtml =
+      activeChipTab === 'staples'
+        ? PH_QUICK_STAPLES.map(
+            (st, idx) =>
+              `<button type="button" class="v82-chip v82-quick-staple" data-idx="${idx}">+ ${escHtml(st.name)} <span style="color:#39ff14;">${st.cal}</span></button>`
+          ).join('')
+        : savedPantryItems.length
+          ? savedPantryItems
+              .map(
+                (it) => `
+              <span class="v82-chip v82-pantry-item" data-code="${escHtml(it.barcode)}">
+                <span>+ ${escHtml(it.name)} <strong style="color:#39ff14;">${it.cal}</strong></span>
+                <button type="button" class="v82-pantry-del" data-del-code="${escHtml(it.barcode)}" title="Remove from Pantry" style="background:none;border:none;color:#8ea490;cursor:pointer;padding:0 2px;font-size:12px;">×</button>
+              </span>`
+              )
+              .join('')
+          : `<span style="font-size:11.5px;color:#8ea490;">No scanned PH barcodes cached yet — every barcode you scan gets saved here for 1-tap offline logging.</span>`;
+
+    const entriesHtml = entries.length
+      ? entries
+          .map(
+            (e, idx) => `
+          <div class="v82-row">
+            <div>
+              <div class="v82-row-title">${escHtml(e.name)}</div>
+              <div class="v82-row-sub">${escHtml(e.time)} · ${escHtml(e.serving)} · P ${e.p}g · C ${e.c}g · F ${e.f}g${
+                e.barcode ? ` · #${escHtml(e.barcode)}` : ''
+              }</div>
+            </div>
+            <div class="v82-row-right">
+              <span class="v82-kcal">${e.cal} kcal</span>
+              <button type="button" class="v82-icon-btn v82-dup" data-idx="${idx}" title="Log another serving">+1</button>
+              <button type="button" class="v82-icon-btn del v82-del" data-del-id="${escHtml(e.id)}" title="Delete">×</button>
+            </div>
+          </div>`
+          )
+          .join('')
+      : `<div style="text-align:center;padding:18px;font-size:12px;color:#8ea490;border:1px dashed rgba(255,255,255,0.1);border-radius:10px;">
+          No food logged for ${formatDisplayDate(activeDate)} yet — tap <strong>📷 Scan Barcode</strong> or pick a Quick PH Staple above.
+        </div>`;
+
+    sec.innerHTML = `
+      <div class="v82-head">
+        <div class="v82-title-wrap">
+          <span class="v82-badge">INBUILT TRACKER</span>
+          <div class="v82-title">🔥 CALORIE & PH BARCODE TRACKER</div>
+          <span style="font-size:12px;color:#39ff14;font-weight:700;font-variant-numeric:tabular-nums;">
+            ${totals.cal.toLocaleString()} / ${store.goals.cal.toLocaleString()} kcal
+          </span>
+        </div>
+        <div class="v82-nav">
+          <button type="button" class="v82-btn sm" id="v82-prev-day">‹</button>
+          <span style="font-size:12px;font-weight:700;min-width:74px;text-align:center;">${formatDisplayDate(activeDate)}</span>
+          <button type="button" class="v82-btn sm" id="v82-next-day">›</button>
+          <button type="button" class="v82-btn sm" id="v82-edit-goals">⚙ Goals</button>
+          <button type="button" class="v82-btn sm" id="v82-toggle-collapse">${isCollapsed ? 'Expand ▾' : 'Minimize ▴'}</button>
+        </div>
+      </div>
+
+      <div class="v82-body" style="display:${isCollapsed ? 'none' : 'block'};">
+        <div class="v82-top-grid">
+          <div class="v82-summary">
+            <div class="v82-card">
+              <div class="v82-card-lbl">Calories (${calLeft >= 0 ? `${calLeft} left` : `${Math.abs(calLeft)} over`})</div>
+              <div class="v82-card-val" style="color:${calLeft >= 0 ? '#39ff14' : '#f87171'};">
+                ${totals.cal.toLocaleString()} <span style="font-size:11px;color:#8ea490;">/ ${store.goals.cal}</span>
+              </div>
+              <div class="v82-bar-bg"><div class="v82-bar-fill" style="width:${calPct}%;background:${calLeft >= 0 ? '#39ff14' : '#f87171'};"></div></div>
+            </div>
+            <div class="v82-card">
+              <div class="v82-card-lbl">Protein</div>
+              <div class="v82-card-val">${totals.p}g <span style="font-size:11px;color:#8ea490;">/ ${store.goals.p}g</span></div>
+              <div class="v82-bar-bg"><div class="v82-bar-fill" style="width:${pPct}%;background:#38bdf8;"></div></div>
+            </div>
+            <div class="v82-card">
+              <div class="v82-card-lbl">Carbs</div>
+              <div class="v82-card-val">${totals.c}g <span style="font-size:11px;color:#8ea490;">/ ${store.goals.c}g</span></div>
+              <div class="v82-bar-bg"><div class="v82-bar-fill" style="width:${cPct}%;background:#fbbf24;"></div></div>
+            </div>
+            <div class="v82-card">
+              <div class="v82-card-lbl">Fat</div>
+              <div class="v82-card-val">${totals.f}g <span style="font-size:11px;color:#8ea490;">/ ${store.goals.f}g</span></div>
+              <div class="v82-bar-bg"><div class="v82-bar-fill" style="width:${fPct}%;background:#c084fc;"></div></div>
+            </div>
+          </div>
+
+          <div class="v82-week">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="v82-card-lbl">7-Day Intake</span>
+              <span style="font-size:10.5px;color:#b7c9b8;font-variant-numeric:tabular-nums;">Avg: <strong style="color:#39ff14;">${weekAvg}</strong> kcal</span>
+            </div>
+            <div class="v82-week-bars">
+              ${last7
+                .map(
+                  (d) => `
+                <div class="v82-wcol ${d.date === activeDate ? 'active' : ''}" data-pick-date="${d.date}" title="${d.date}: ${d.cal} kcal">
+                  <div class="v82-wtrack"><div class="v82-wfill" style="height:${d.pct}%;background:${d.cal > store.goals.cal ? '#f87171' : '#39ff14'};"></div></div>
+                  <span class="v82-wlbl">${d.day}</span>
+                </div>`
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="v82-toolbar">
+          <button type="button" class="v82-btn primary" id="v82-start-cam">📷 Scan Barcode</button>
+          <button type="button" class="v82-btn" id="v82-stop-cam" style="display:none;border-color:#f87171;color:#fca5a5;">■ Stop Camera</button>
+          <label class="v82-btn" style="cursor:pointer;">
+            🖼 Barcode Photo
+            <input type="file" id="v82-photo-barcode" accept="image/*" style="display:none;" />
+          </label>
+          <button type="button" class="v82-btn" id="v82-manual-add">+ Custom / Label OCR</button>
+          <label class="v82-toggle">
+            <input type="checkbox" id="v82-autolog-chk" ${store.autoLog ? 'checked' : ''} />
+            ⚡ Auto-Log on Scan
+          </label>
+        </div>
+
+        <div class="v82-cam-wrap" id="v82-cam-wrap">
+          <div id="${SCANNER_EL_ID}" style="width:100%;"></div>
+        </div>
+
+        <div class="v82-input-row">
+          <input type="text" id="v82-search-input" placeholder="Enter PH barcode (480...) or search food name (e.g. Century Tuna, Gardenia, Rolled Oats)" style="flex:1;" />
+          <button type="button" class="v82-btn" id="v82-search-btn">${isSearching ? 'Searching...' : 'Lookup'}</button>
+        </div>
+
+        <div class="v82-toast" id="v82-live-toast" style="display:${toastMsg ? 'flex' : 'none'};">
+          <span class="v82-toast-txt">${escHtml(toastMsg)}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${lastLoggedEntryId ? `<button type="button" class="v82-btn sm" id="v82-undo-last">Undo</button>` : ''}
+            <button type="button" class="v82-icon-btn del" id="v82-clear-toast">×</button>
+          </div>
+        </div>
+
+        ${previewHtml}
+        ${unknownHtml}
+        ${searchHtml}
+
+        <div class="v82-tabs">
+          <button type="button" class="v82-tab ${activeChipTab === 'staples' ? 'active' : ''}" id="v82-tab-staples">Quick PH Staples</button>
+          <button type="button" class="v82-tab ${activeChipTab === 'pantry' ? 'active' : ''}" id="v82-tab-pantry">Saved PH Pantry (${savedPantryItems.length})</button>
+        </div>
+        <div class="v82-chips">${chipsHtml}</div>
+
+        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#8ea490;margin-bottom:7px;">
+          Logged for ${formatDisplayDate(activeDate)} (${entries.length})
+        </div>
+        <div class="v82-list">${entriesHtml}</div>
+      </div>
+    `;
+
+    updateScannerButtons();
+
+    // Wire events
+    sec.querySelector('#v82-toggle-collapse')?.addEventListener('click', () => {
+      if (!isCollapsed && isScannerRunning) stopCameraScanner();
+      isCollapsed = !isCollapsed;
+      renderSection();
+    });
+    sec.querySelector('#v82-prev-day')?.addEventListener('click', () => {
+      activeDate = shiftDate(activeDate, -1);
+      renderSection();
+    });
+    sec.querySelector('#v82-next-day')?.addEventListener('click', () => {
+      activeDate = shiftDate(activeDate, 1);
+      renderSection();
+    });
+    sec.querySelectorAll('.v82-wcol[data-pick-date]').forEach((col) => {
+      col.addEventListener('click', () => {
+        activeDate = col.dataset.pickDate;
+        renderSection();
+      });
+    });
+    sec.querySelector('#v82-edit-goals')?.addEventListener('click', () => {
+      const s = loadStore();
+      const cal = prompt('Daily Calorie Goal (kcal):', String(s.goals.cal));
+      if (cal === null) return;
+      const p = prompt('Daily Protein Goal (g):', String(s.goals.p));
+      const c = prompt('Daily Carbs Goal (g):', String(s.goals.c));
+      const f = prompt('Daily Fat Goal (g):', String(s.goals.f));
+      if (Number(cal) > 0) s.goals.cal = Math.round(Number(cal));
+      if (Number(p) > 0) s.goals.p = Math.round(Number(p));
+      if (Number(c) > 0) s.goals.c = Math.round(Number(c));
+      if (Number(f) > 0) s.goals.f = Math.round(Number(f));
+      saveStore(s);
+      renderSection();
+    });
+
+    sec.querySelector('#v82-start-cam')?.addEventListener('click', startCameraScanner);
+    sec.querySelector('#v82-stop-cam')?.addEventListener('click', stopCameraScanner);
+    sec.querySelector('#v82-photo-barcode')?.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) scanBarcodeFromPhoto(e.target.files[0]);
+    });
+    sec.querySelector('#v82-autolog-chk')?.addEventListener('change', (e) => {
+      const s = loadStore();
+      s.autoLog = Boolean(e.target.checked);
+      saveStore(s);
+    });
+    sec.querySelector('#v82-manual-add')?.addEventListener('click', () => {
+      previewItem = null;
+      pendingUnknownBarcode = { barcode: '', name: '', brand: '', serving: '1 serving', cal: '', p: '', c: '', f: '' };
+      renderSection();
+    });
+
+    const runLookupOrSearch = () => {
+      const val = (sec.querySelector('#v82-search-input')?.value || '').trim();
+      if (!val) return;
+      if (/^\d{7,14}$/.test(val)) lookupBarcode(val);
+      else searchOffByName(val);
+    };
+    sec.querySelector('#v82-search-btn')?.addEventListener('click', runLookupOrSearch);
+    sec.querySelector('#v82-search-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') runLookupOrSearch();
+    });
+
+    sec.querySelector('#v82-undo-last')?.addEventListener('click', () => {
+      if (lastLoggedEntryId) {
+        const id = lastLoggedEntryId;
+        toastMsg = 'Undid last food log.';
+        deleteEntry(id);
+      }
+    });
+    sec.querySelector('#v82-clear-toast')?.addEventListener('click', () => {
+      toastMsg = '';
+      lastLoggedEntryId = null;
+      renderSection();
+    });
+
+    sec.querySelector('#v82-confirm-preview')?.addEventListener('click', () => {
+      const mult = Number(sec.querySelector('#v82-preview-servings')?.value) || 1;
+      const item = previewItem;
+      previewItem = null;
+      if (item) addEntryToDay(item, mult);
+    });
+    sec.querySelector('#v82-cancel-preview')?.addEventListener('click', () => {
+      previewItem = null;
+      renderSection();
+    });
+
+    sec.querySelector('#v82-label-ocr-input')?.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) scanNutritionLabelFile(e.target.files[0]);
+    });
+    sec.querySelector('#v82-save-new-item')?.addEventListener('click', () => {
+      const name = (sec.querySelector('#v82-new-name')?.value || '').trim();
+      const serving = (sec.querySelector('#v82-new-serving')?.value || '1 serving').trim();
+      const cal = Math.round(Number(sec.querySelector('#v82-new-cal')?.value) || 0);
+      const p = round1(Number(sec.querySelector('#v82-new-p')?.value) || 0);
+      const c = round1(Number(sec.querySelector('#v82-new-c')?.value) || 0);
+      const f = round1(Number(sec.querySelector('#v82-new-f')?.value) || 0);
+      if (!name || cal <= 0) {
+        alert('Please enter at least a food name and calories.');
+        return;
+      }
+      const code = pendingUnknownBarcode?.barcode || '';
+      const newItem = { barcode: code, name, brand: pendingUnknownBarcode?.brand || '', serving, cal, p, c, f };
+      if (code) {
+        const s = loadStore();
+        s.customBarcodes[code] = newItem;
+        saveStore(s);
+      }
+      pendingUnknownBarcode = null;
+      addEntryToDay(newItem, 1);
+    });
+    sec.querySelector('#v82-cancel-new-item')?.addEventListener('click', () => {
+      pendingUnknownBarcode = null;
+      renderSection();
+    });
+
+    sec.querySelector('#v82-tab-staples')?.addEventListener('click', () => {
+      activeChipTab = 'staples';
+      renderSection();
+    });
+    sec.querySelector('#v82-tab-pantry')?.addEventListener('click', () => {
+      activeChipTab = 'pantry';
+      renderSection();
+    });
+
+    sec.querySelectorAll('.v82-add-search').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = searchResults[Number(btn.dataset.idx)];
+        if (item) { searchResults = []; addEntryToDay(item, 1); }
+      });
+    });
+
+    sec.querySelectorAll('.v82-quick-staple').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = PH_QUICK_STAPLES[Number(btn.dataset.idx)];
+        if (st) addEntryToDay(st, 1);
+      });
+    });
+
+    sec.querySelectorAll('.v82-pantry-item').forEach((chip) => {
+      chip.addEventListener('click', (e) => {
+        if (e.target.closest('.v82-pantry-del')) return;
+        const s = loadStore();
+        const item = s.customBarcodes[chip.dataset.code];
+        if (item) addEntryToDay(item, 1);
+      });
+    });
+    sec.querySelectorAll('.v82-pantry-del').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deletePantryBarcode(btn.dataset.delCode);
+      });
+    });
+
+    sec.querySelectorAll('.v82-dup').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const orig = entries[Number(btn.dataset.idx)];
+        if (orig) addEntryToDay(orig, 1);
+      });
+    });
+    sec.querySelectorAll('.v82-del[data-del-id]').forEach((btn) => {
+      btn.addEventListener('click', () => deleteEntry(btn.dataset.delId));
+    });
+  }
+
+  // Lightweight mount watcher (zero MutationObserver — only mounts once unlocked)
+  function bootV82() {
+    const checkMount = () => {
+      if (document.hidden || isLockScreenVisible()) return;
+      if (!document.getElementById(SECTION_ID)) renderSection();
+    };
+    setTimeout(checkMount, 400);
+    setInterval(checkMount, 2000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootV82);
+  } else {
+    bootV82();
+  }
+})();
+
+/* ==========================================================================
+   MASA VAULT — v9.2 PATCH: FREEZE-FREE 1 GB RECEIPT SHARDS + CLEAN SETTINGS
+   - ZERO MutationObserver on document.body (event-delegated + visibility check)
+   - Shards receipt photos to separate Firestore docs (`masa_receipts`) -> 1 GB free
+   - Local IndexedDB cache for 0-read instant thumbnails on repeat views
+   - Cleans redundant Firebase onboarding clutter in Settings when already online
+   ========================================================================== */
+(function initMasaStorageAndSettingsV92() {
+  if (window.__MASA_STORAGE_SETTINGS_V92__) return;
+  window.__MASA_STORAGE_SETTINGS_V92__ = true;
+
+  const SHARD_COLLECTION = 'masa_receipts';
+  const SHARD_PREFIX = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" data-masa-shard="';
+  const SHARD_SUFFIX = '"></svg>';
+  const IDB_NAME = 'masa_receipt_shards_v9';
+  const IDB_STORE = 'shards';
+  const SHARD_META_KEY = 'masa_shard_meta_v9';
+
+  let showAdvancedSetup = false;
+  let isShardingNow = false;
+  let shardStatusMsg = '';
+  let cachedProjectInfo = null;
+  const memoryShardCache = new Map();
+  const inFlightFetches = new Map();
+
+  function openShardDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+          req.result.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbGetShard(id) {
+    if (memoryShardCache.has(id)) return memoryShardCache.get(id);
+    try {
+      const db = await openShardDb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(id);
+        req.onsuccess = () => {
+          db.close();
+          if (req.result) memoryShardCache.set(id, req.result);
+          resolve(req.result || null);
+        };
+        req.onerror = () => { db.close(); resolve(null); };
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function idbPutShard(id, dataUrl) {
+    memoryShardCache.set(id, dataUrl);
+    try {
+      const db = await openShardDb();
+      await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(dataUrl, id);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); resolve(); };
+      });
+    } catch (_) {}
+  }
+
+  function loadShardMeta() {
+    try {
+      const raw = localStorage.getItem(SHARD_META_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { shards: {} };
+  }
+
+  function saveShardMeta(meta) {
+    try { localStorage.setItem(SHARD_META_KEY, JSON.stringify(meta)); } catch (_) {}
+  }
+
+  function extractShardId(src) {
+    if (!src || typeof src !== 'string' || !src.includes('data-masa-shard')) return null;
+    let decoded = src;
+    try { decoded = decodeURIComponent(src); } catch (_) {}
+    const m = decoded.match(/data-masa-shard=["']?([a-zA-Z0-9_-]+)/);
+    return m ? m[1] : null;
+  }
+
+  function makeShardPointer(shardId) {
+    return `${SHARD_PREFIX}${shardId}${SHARD_SUFFIX}`;
+  }
+
+  function hashString(str) {
+    let h1 = 0xdeadbeef ^ str.length;
+    let h2 = 0x41c6ce57 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+
+  async function getFirebaseAuthSession() {
+    let authUser = null;
+
+    if (window.indexedDB) {
+      try {
+        authUser = await new Promise((resolve) => {
+          const req = indexedDB.open('firebaseLocalStorageDb');
+          req.onerror = () => resolve(null);
+          req.onsuccess = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('firebaseLocalStorage')) {
+              db.close();
+              return resolve(null);
+            }
+            const tx = db.transaction('firebaseLocalStorage', 'readonly');
+            const cursorReq = tx.objectStore('firebaseLocalStorage').openCursor();
+            cursorReq.onsuccess = (ev) => {
+              const cursor = ev.target.result;
+              if (cursor) {
+                const val = cursor.value?.value || cursor.value;
+                if (val?.stsTokenManager?.accessToken) {
+                  db.close();
+                  return resolve(val);
+                }
+                cursor.continue();
+              } else {
+                db.close();
+                resolve(null);
+              }
+            };
+            cursorReq.onerror = () => { db.close(); resolve(null); };
+          };
+        });
+      } catch (_) {}
+    }
+
+    if (!authUser) {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('firebase:authUser:')) {
+            const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+            if (parsed?.stsTokenManager?.accessToken) {
+              authUser = parsed;
+              break;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!cachedProjectInfo) {
+      let projectId = window.firebase?.apps?.[0]?.options?.projectId || '';
+      let apiKey = authUser?.apiKey || window.firebase?.apps?.[0]?.options?.apiKey || '';
+      let vaultId = 'masa-personal-vault';
+
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          const v = localStorage.getItem(k) || '';
+          if (!projectId && v.includes('projectId')) {
+            const pm = v.match(/"?projectId"?\s*:\s*"([^"]+)"/);
+            if (pm) projectId = pm[1];
+          }
+          if (!apiKey && v.includes('apiKey')) {
+            const am = v.match(/"?apiKey"?\s*:\s*"(AIza[^"]+)"/);
+            if (am) apiKey = am[1];
+          }
+          if (/room|vault/i.test(k) && v.length > 2 && v.length < 60 && /^[a-z0-9_-]+$/i.test(v)) {
+            vaultId = v;
+          }
+        }
+      } catch (_) {}
+
+      if (!projectId) {
+        try {
+          const jsText = await fetch('./masa-updates.js').then((r) => r.text());
+          const pm = jsText.match(/projectId\s*:\s*['"]([^'"]+)['"]/);
+          if (pm) projectId = pm[1];
+          if (!apiKey) {
+            const am = jsText.match(/apiKey\s*:\s*['"](AIza[^'"]+)['"]/);
+            if (am) apiKey = am[1];
+          }
+        } catch (_) {}
+      }
+      cachedProjectInfo = { projectId, apiKey, vaultId };
+    }
+
+    const { projectId, apiKey, vaultId } = cachedProjectInfo;
+    let token = authUser?.stsTokenManager?.accessToken || '';
+    const exp = Number(authUser?.stsTokenManager?.expirationTime || 0);
+    const refreshToken = authUser?.stsTokenManager?.refreshToken || '';
+
+    if (refreshToken && apiKey && (!token || (exp > 0 && Date.now() > exp - 60000))) {
+      try {
+        const resp = await fetch(
+          `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(refreshToken)}`
+          }
+        );
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.id_token) token = data.id_token;
+        }
+      } catch (_) {}
+    }
+
+    return { projectId, apiKey, token, vaultId };
+  }
+
+  async function uploadShardToFirestore(shardId, dataUrl, session) {
+    const { projectId, token, vaultId } = session;
+    if (!projectId || !token) throw new Error('Missing active Firebase session');
+
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      projectId
+    )}/databases/(default)/documents/${SHARD_COLLECTION}/${encodeURIComponent(shardId)}`;
+
+    const resp = await fetch(url, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: {
+          dataUrl: { stringValue: dataUrl },
+          vaultId: { stringValue: vaultId },
+          bytes: { integerValue: String(dataUrl.length) },
+          updatedAt: { stringValue: new Date().toISOString() }
+        }
+      })
+    });
+
+    if (!resp.ok) {
+      const errTxt = await resp.text().catch(() => '');
+      throw new Error(`Shard upload failed (${resp.status}) ${errTxt.slice(0, 70)}`);
+    }
+    await idbPutShard(shardId, dataUrl);
+    return true;
+  }
+
+  async function fetchShardFromFirestore(shardId) {
+    const cached = await idbGetShard(shardId);
+    if (cached) return cached;
+    if (inFlightFetches.has(shardId)) return inFlightFetches.get(shardId);
+
+    const job = (async () => {
+      try {
+        const session = await getFirebaseAuthSession();
+        if (!session.projectId || !session.token) return null;
+        const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          session.projectId
+        )}/databases/(default)/documents/${SHARD_COLLECTION}/${encodeURIComponent(shardId)}`;
+        const resp = await fetch(url, { headers: { Authorization: `Bearer ${session.token}` } });
+        if (!resp.ok) return null;
+        const json = await resp.json();
+        const dataUrl = json?.fields?.dataUrl?.stringValue || null;
+        if (dataUrl) {
+          await idbPutShard(shardId, dataUrl);
+          const meta = loadShardMeta();
+          meta.shards[shardId] = dataUrl.length;
+          saveShardMeta(meta);
+        }
+        return dataUrl;
+      } catch (_) {
+        return null;
+      } finally {
+        inFlightFetches.delete(shardId);
+      }
+    })();
+
+    inFlightFetches.set(shardId, job);
+    return job;
+  }
+
+  function hydrateShardedImages() {
+    const imgs = document.querySelectorAll('img[src*="data-masa-shard"]');
+    imgs.forEach((img) => {
+      const shardId = extractShardId(img.getAttribute('src') || img.src || '');
+      if (!shardId || img.dataset.v92Hydrating === shardId) return;
+      img.dataset.v92Hydrating = shardId;
+      fetchShardFromFirestore(shardId).then((dataUrl) => {
+        if (dataUrl && img.isConnected) {
+          img.src = dataUrl;
+          img.dataset.v92Hydrated = shardId;
+        }
+      });
+    });
+  }
+
+  function findLargeInlineImages(node, outList, visited) {
+    if (!node || typeof node !== 'object' || visited.has(node)) return;
+    visited.add(node);
+
+    if (Array.isArray(node)) {
+      node.forEach((val, idx) => {
+        if (typeof val === 'string' && val.startsWith('data:image/') && !val.includes('data-masa-shard') && val.length >= 1800) {
+          outList.push({ parent: node, key: idx, dataUrl: val });
+        } else if (val && typeof val === 'object') {
+          findLargeInlineImages(val, outList, visited);
+        }
+      });
+      return;
+    }
+
+    Object.keys(node).forEach((k) => {
+      const val = node[k];
+      if (typeof val === 'string' && val.startsWith('data:image/') && !val.includes('data-masa-shard') && val.length >= 1800) {
+        outList.push({ parent: node, key: k, dataUrl: val });
+      } else if (val && typeof val === 'object') {
+        findLargeInlineImages(val, outList, visited);
+      }
+    });
+  }
+
+  function triggerVaultCloudSave() {
+    const fns = [
+      window.saveToCloud,
+      window.syncToCloud,
+      window.pushToCloud,
+      window.saveVault,
+      window.saveState,
+      window.saveData
+    ];
+    for (const fn of fns) {
+      if (typeof fn === 'function') {
+        try { fn(); return true; } catch (_) {}
+      }
+    }
+    return false;
+  }
+
+  async function offloadAllReceiptsTo1GBShards() {
+    if (isShardingNow) return;
+    isShardingNow = true;
+    shardStatusMsg = 'Connecting to Firebase 1 GB shard storage...';
+    enhanceReceiptGalleryMeter(true);
+
+    try {
+      const session = await getFirebaseAuthSession();
+      if (!session.projectId || !session.token) {
+        shardStatusMsg = 'Active Firebase session not ready yet — wait 2 seconds and try again.';
+        return;
+      }
+
+      const targets = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || key === SHARD_META_KEY || /firebase/i.test(key)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw || raw[0] !== '{' || !raw.includes('data:image/')) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          const refs = [];
+          findLargeInlineImages(parsed, refs, new WeakSet());
+          if (refs.length > 0) targets.push({ storageKey: key, parsedObj: parsed, refs });
+        } catch (_) {}
+      }
+
+      const winRefs = [];
+      [window.vaultData, window.appData, window.budgetData, window.state, window.data]
+        .filter((o) => o && typeof o === 'object')
+        .forEach((o) => findLargeInlineImages(o, winRefs, new WeakSet()));
+
+      const totalFound = targets.reduce((s, t) => s + t.refs.length, 0) + winRefs.length;
+      if (totalFound === 0) {
+        shardStatusMsg = 'All receipt photos are already in 1 GB sharded storage ✓';
+        return;
+      }
+
+      const uniqueMap = new Map();
+      const prefix = session.vaultId.replace(/[^a-z0-9]/gi, '').slice(0, 12);
+      targets.forEach((t) =>
+        t.refs.forEach((r) => {
+          const sid = `sh_${prefix}_${hashString(r.dataUrl)}`;
+          if (!uniqueMap.has(sid)) uniqueMap.set(sid, r.dataUrl);
+          r.shardId = sid;
+        })
+      );
+      winRefs.forEach((r) => {
+        const sid = `sh_${prefix}_${hashString(r.dataUrl)}`;
+        if (!uniqueMap.has(sid)) uniqueMap.set(sid, r.dataUrl);
+        r.shardId = sid;
+      });
+
+      const entries = Array.from(uniqueMap.entries());
+      const meta = loadShardMeta();
+      let savedBytes = 0;
+
+      for (let i = 0; i < entries.length; i++) {
+        const [shardId, dataUrl] = entries[i];
+        shardStatusMsg = `Uploading receipt ${i + 1}/${entries.length} to 1 GB cloud shards...`;
+        enhanceReceiptGalleryMeter(true);
+        await uploadShardToFirestore(shardId, dataUrl, session);
+        meta.shards[shardId] = dataUrl.length;
+        savedBytes += dataUrl.length;
+      }
+
+      saveShardMeta(meta);
+
+      // Only shrink local pointers AFTER every cloud shard returned 200 OK
+      targets.forEach((t) => {
+        t.refs.forEach((r) => { r.parent[r.key] = makeShardPointer(r.shardId); });
+        localStorage.setItem(t.storageKey, JSON.stringify(t.parsedObj));
+      });
+      winRefs.forEach((r) => {
+        r.parent[r.key] = makeShardPointer(r.shardId);
+      });
+
+      const pushed = triggerVaultCloudSave();
+      const kbFreed = Math.round(savedBytes / 1024);
+      shardStatusMsg = pushed
+        ? `Moved ${entries.length} photo${entries.length > 1 ? 's' : ''} (~${kbFreed} KB) to 1 GB storage & synced ✓`
+        : `Moved ${entries.length} photo${entries.length > 1 ? 's' : ''} (~${kbFreed} KB) to 1 GB storage ✓ Reloading...`;
+
+      enhanceReceiptGalleryMeter(true);
+      hydrateShardedImages();
+      if (!pushed) setTimeout(() => location.reload(), 1200);
+    } catch (err) {
+      shardStatusMsg = `Shard upload paused: ${err?.message || 'Unknown error'} (original photos untouched).`;
+    } finally {
+      isShardingNow = false;
+      enhanceReceiptGalleryMeter(true);
+    }
+  }
+
+  function enhanceReceiptGalleryMeter(forceUpdate) {
+    const nodes = document.querySelectorAll('div, span, p, h3, h4');
+    let meterHeading = null;
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.children.length === 0 && el.offsetParent !== null && /^CLOUD VAULT STORAGE$/i.test((el.textContent || '').trim())) {
+        meterHeading = el;
+        break;
+      }
+    }
+    if (!meterHeading) return;
+
+    const meterBox = meterHeading.closest('div')?.parentElement || meterHeading.parentElement;
+    if (!meterBox) return;
+
+    const meta = loadShardMeta();
+    const shardValues = Object.values(meta.shards || {});
+    const shardCount = shardValues.length;
+    const shardKB = Math.round(shardValues.reduce((s, n) => s + (Number(n) || 0), 0) / 1024);
+    const shardMB = (shardKB / 1024).toFixed(2);
+    const sig = `${shardCount}|${shardKB}|${isShardingNow}|${shardStatusMsg}`;
+
+    let bar = meterBox.querySelector('#masa-v92-shard-bar');
+    if (bar && !forceUpdate && bar.dataset.sig === sig) return;
+
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'masa-v92-shard-bar';
+      bar.style.cssText =
+        'margin-top:10px;padding-top:10px;border-top:1px solid rgba(57,255,20,0.18);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;color:#b7c9b8;';
+      meterBox.appendChild(bar);
+    }
+
+    bar.dataset.sig = sig;
+    bar.innerHTML = `
+      <div>
+        <strong style="color:#39ff14;">1 GB Sharded Photo Vault:</strong>
+        <span>${shardCount} photo${shardCount === 1 ? '' : 's'} (${shardKB >= 1024 ? shardMB + ' MB' : shardKB + ' KB'} / 1,024 MB free)</span>
+        ${shardStatusMsg ? `<div style="color:#c8ffc0;margin-top:3px;">${shardStatusMsg}</div>` : ''}
+      </div>
+      <button type="button" id="masa-v92-offload-btn" ${isShardingNow ? 'disabled' : ''} style="cursor:pointer;border-radius:8px;padding:7px 13px;font-size:11.5px;font-weight:700;background:linear-gradient(135deg,#39ff14,#18d647);color:#041305;border:none;white-space:nowrap;opacity:${isShardingNow ? '0.6' : '1'};">
+        ${isShardingNow ? 'Moving to 1 GB...' : '⚡ Move Photos to 1 GB Storage'}
+      </button>
+    `;
+
+    bar.querySelector('#masa-v92-offload-btn')?.addEventListener('click', offloadAllReceiptsTo1GBShards);
+  }
+
+  function setDisplayIfChanged(el, val) {
+    if (el && el.style.display !== val) el.style.display = val;
+  }
+
+  function cleanOnlineSettingsModal() {
+    const nodes = document.querySelectorAll('div, span, h2, h3, h4, p');
+    let syncHeading = null;
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.children.length === 0 && el.offsetParent !== null && /^100% ONLINE REAL-TIME CLOUD SYNC$/i.test((el.textContent || '').trim())) {
+        syncHeading = el;
+        break;
+      }
+    }
+    if (!syncHeading) return;
+
+    let syncCard = syncHeading.parentElement;
+    for (let i = 0; i < 4 && syncCard && syncCard !== document.body; i++) {
+      if ((syncCard.textContent || '').includes('VAULT ROOM ID')) break;
+      syncCard = syncCard.parentElement;
+    }
+    if (!syncCard || syncCard === document.body) return;
+
+    // Fix literal "(&gear;)" typo if present
+    syncCard.querySelectorAll('*').forEach((el) => {
+      if (el.children.length === 0 && el.textContent && el.textContent.includes('(&gear;)')) {
+        el.textContent = el.textContent.replace('(&gear;)', '(⚙)');
+      }
+    });
+
+    const isConnected = /100%\s*Online\s*·/i.test(syncCard.textContent || '');
+    const hideVal = isConnected && !showAdvancedSetup ? 'none' : '';
+
+    syncCard.querySelectorAll('p, div').forEach((el) => {
+      if (el === syncCard) return;
+      const t = (el.textContent || '').trim();
+      if (/^Connect a free Firebase Firestore project once/i.test(t) && t.length < 240) {
+        setDisplayIfChanged(el, hideVal);
+      }
+    });
+
+    const textarea = syncCard.querySelector('textarea');
+    if (textarea) {
+      setDisplayIfChanged(textarea, hideVal);
+      const prev = textarea.previousElementSibling;
+      if (prev && /FIREBASE WEB CONFIG/i.test(prev.textContent || '')) setDisplayIfChanged(prev, hideVal);
+      if (
+        textarea.parentElement &&
+        textarea.parentElement !== syncCard &&
+        /FIREBASE WEB CONFIG/i.test(textarea.parentElement.textContent || '') &&
+        textarea.parentElement.querySelectorAll('input').length === 0
+      ) {
+        setDisplayIfChanged(textarea.parentElement, hideVal);
+      }
+    }
+
+    let disconnectBtn = null;
+    syncCard.querySelectorAll('button').forEach((btn) => {
+      if (btn.id === 'masa-v92-toggle-setup') return;
+      const t = (btn.textContent || '').trim();
+      if (/^Connect\s*&\s*Go\s*Online$/i.test(t) || /^Copy\s*Synced\s*Device\s*Link$/i.test(t)) {
+        setDisplayIfChanged(btn, hideVal);
+      } else if (/^Disconnect$/i.test(t)) {
+        disconnectBtn = btn;
+      }
+    });
+
+    syncCard.querySelectorAll('details, div, section').forEach((el) => {
+      if (el === syncCard) return;
+      const t = (el.textContent || '').trim();
+      if (/How to make your sheet 100% online in 60 seconds/i.test(t) && !t.includes('VAULT ROOM ID')) {
+        setDisplayIfChanged(el, hideVal);
+      }
+    });
+
+    if (disconnectBtn && isConnected) {
+      let toggleBtn = syncCard.querySelector('#masa-v92-toggle-setup');
+      if (!toggleBtn) {
+        toggleBtn = document.createElement('button');
+        toggleBtn.id = 'masa-v92-toggle-setup';
+        toggleBtn.type = 'button';
+        toggleBtn.style.cssText =
+          'cursor:pointer;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;background:transparent;border:1px solid rgba(255,255,255,0.16);color:#94a394;margin-left:8px;';
+        toggleBtn.addEventListener('click', () => {
+          showAdvancedSetup = !showAdvancedSetup;
+          cleanOnlineSettingsModal();
+        });
+        disconnectBtn.parentElement?.appendChild(toggleBtn);
+      }
+      setDisplayIfChanged(toggleBtn, '');
+      const desired = showAdvancedSetup ? 'Hide Setup' : 'Advanced Setup';
+      if (toggleBtn.textContent !== desired) toggleBtn.textContent = desired;
+    }
+  }
+
+  function runV92Pass() {
+    if (document.hidden) return;
+    hydrateShardedImages();
+    enhanceReceiptGalleryMeter(false);
+    cleanOnlineSettingsModal();
+  }
+
+  // Triggered on clicks (e.g., opening Settings or All Stored Proofs) + gentle 2.5s check
+  function bootV92() {
+    let clickTimer = null;
+    document.addEventListener(
+      'click',
+      () => {
+        if (clickTimer) clearTimeout(clickTimer);
+        clickTimer = setTimeout(runV92Pass, 180);
+      },
+      true
+    );
+    setTimeout(runV92Pass, 800);
+    setInterval(runV92Pass, 2500);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootV92);
+  } else {
+    bootV92();
+  }
+})();
