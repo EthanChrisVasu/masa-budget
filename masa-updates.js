@@ -2888,14 +2888,15 @@
   }
 })();
 /* ==========================================================================
-   MASA VAULT — v7.4 PATCH: FULL-WIDTH DARK GLASS LEDGER EXCESS + 3-LAYER OCR
-   - Mounts full-width ABOVE the Expense Ledger <table> (zero column squish)
-   - Luminous dark-glass UI matching MASA Vault aesthetic + sleek row pills
-   - 3-layer proof scanner: deep localStorage -> IndexedDB -> live Ref # viewer
-   - Leaves Sister-in-Law Payback Tracker 100% untouched
-   - Preserves v5 cloud sync & v6.1 Remaining From Dad math
+   MASA VAULT — v7.5 PATCH: FULL-WIDTH LEDGER EXCESS + 50/50 BROTHER SPLIT + OCR
+   Preserves 100% of v5 sync, v6.1 Dad math, v7.4 3-layer OCR, and v10.1 cleanup.
+   New in v7.5:
+   - 1-click "½ Split" toggle on every bill row + bulk "½ Split w/ Evan" selector
+   - Half-proof aware OCR & excess math: half-amount proofs count the other 50%
+     as your brother's share instead of falsely inflating Expected Bill Excess
+   - Displays a "Brother's 50% Share" stat in the top bar whenever splits are active
    ========================================================================== */
-(function initMasaLedgerProofExcessV74() {
+(function initMasaLedgerProofExcessV75() {
   if (window.__MASA_SURPLUS_SWEEP_V7__) return;
   window.__MASA_SURPLUS_SWEEP_V7__ = true;
 
@@ -2910,6 +2911,7 @@
   let lastRenderSig = '';
   let lastClickedBill = null;
   let statusNotice = '';
+  let openDrawer = ''; // '' | 'edit' | 'split'
 
   const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2999,6 +3001,7 @@
     if (!store.askedBaseline || typeof store.askedBaseline !== 'object') store.askedBaseline = {};
     if (!store.ocrActuals || typeof store.ocrActuals !== 'object') store.ocrActuals = {};
     if (!store.overrides || typeof store.overrides !== 'object') store.overrides = {};
+    if (!store.halfSplit || typeof store.halfSplit !== 'object') store.halfSplit = {};
     return store;
   }
 
@@ -3060,10 +3063,10 @@
   }
 
   // Smart OCR parser for PH utility bills (Meralco/Water/GFiber) & GCash/Maya/Bank receipts
-  function extractPaidAmountFromOcr(rawText, askedBudget) {
+  // When isHalfSplit is true, prioritizes amounts near Asked / 2 (brother's/your 50% share)
+  function extractPaidAmountFromOcr(rawText, askedBudget, isHalfSplit) {
     if (!rawText || typeof rawText !== 'string') return 0;
 
-    // Strip ads, account numbers, reference numbers, and phone numbers
     const cleaned = rawText
       .split(/\r?\n/)
       .filter(
@@ -3074,21 +3077,29 @@
       )
       .join('\n');
 
+    const targetAmt = isHalfSplit && askedBudget > 0 ? round2(askedBudget / 2) : askedBudget;
     const maxReasonable = askedBudget > 0 ? Math.max(askedBudget * 2.5, askedBudget + 5000) : 250000;
     const isPlausible = (val) => val >= 10 && val <= maxReasonable;
 
     // Priority 1: Explicitly labeled total/paid lines
     const labeledPatterns = [
-      /(?:total\s+amount\s+due|please\s+pay|amount\s+paid|total\s+paid|you\s+paid|amount\s+sent|total\s+amount\s+sent|total\s+payment|charges\s+for\s+this\s+billing\s+period|total\s+due|amount\s+due|successfully\s+paid|successfully\s+sent|transfer\s+amount)\s*[:\-]?\s*(?:PHP|Php|₱|P)?\s*([\d,]+(?:\.\d{2})?)/gi,
+      /(?:total\s+amount\s+due|please\s+pay|amount\s+paid|total\s+paid|you\s+paid|amount\s+sent|total\s+amount\s+sent|total\s+payment|charges\s+for\s+this\s+billing\s+period|total\s+due|amount\s+due|successfully\s+paid|successfully\s+sent|transfer\s+amount|total\s+to\s+final\s+receiver)\s*[:\-]?\s*(?:PHP|Php|₱|P)?\s*([\d,]+(?:\.\d{2})?)/gi,
       /(?:^|\n)\s*(?:amount|total)\s*[:\-]?\s*(?:PHP|Php|₱|P)?\s*([\d,]+(?:\.\d{2})?)/gi
     ];
 
+    const labeledMatches = [];
     for (const regex of labeledPatterns) {
       let match;
       while ((match = regex.exec(cleaned)) !== null) {
         const val = round2(parsePHP(match[1]));
-        if (isPlausible(val)) return val;
+        if (isPlausible(val)) labeledMatches.push(val);
       }
+    }
+    if (labeledMatches.length) {
+      if (targetAmt > 0) {
+        labeledMatches.sort((a, b) => Math.abs(a - targetAmt) - Math.abs(b - targetAmt));
+      }
+      return labeledMatches[0];
     }
 
     // Priority 2: Currency-prefixed amounts with exact cents (e.g. ₱5,101.18, PHP 1,499.00)
@@ -3100,14 +3111,14 @@
       if (isPlausible(val)) currencyMatches.push(val);
     }
     if (currencyMatches.length) {
-      if (askedBudget > 0) {
-        currencyMatches.sort((a, b) => Math.abs(a - askedBudget) - Math.abs(b - askedBudget));
+      if (targetAmt > 0) {
+        currencyMatches.sort((a, b) => Math.abs(a - targetAmt) - Math.abs(b - targetAmt));
         return currencyMatches[0];
       }
       return Math.max(...currencyMatches);
     }
 
-    // Priority 3: Standalone decimal amounts (GCash/Maya big centered total without ₱ read cleanly)
+    // Priority 3: Standalone decimal amounts (GCash/Maya centered total without ₱ read cleanly)
     const decMatches = [];
     const decRegex = /\b(\d{1,3}(?:,\d{3})+\.\d{2}|\d{3,5}\.\d{2})\b/g;
     while ((m = decRegex.exec(cleaned)) !== null) {
@@ -3115,14 +3126,51 @@
       if (isPlausible(val)) decMatches.push(val);
     }
     if (decMatches.length) {
-      if (askedBudget > 0) {
-        decMatches.sort((a, b) => Math.abs(a - askedBudget) - Math.abs(b - askedBudget));
+      if (targetAmt > 0) {
+        decMatches.sort((a, b) => Math.abs(a - targetAmt) - Math.abs(b - targetAmt));
         return decMatches[0];
       }
       return Math.max(...decMatches);
     }
 
     return 0;
+  }
+
+  // Compute effective spend & true excess while respecting 50/50 Brother Split
+  function computeBillAccounting(asked, rawPaid, hasProofScan, isHalfSplit) {
+    const halfTarget = round2(asked / 2);
+    if (!isHalfSplit) {
+      return {
+        halfTarget,
+        brotherShare: 0,
+        isHalfProof: false,
+        effectiveActual: rawPaid,
+        surplus: round2(asked - rawPaid)
+      };
+    }
+
+    // When 50/50 Split is ON and the proof is clearly a half-share proof (<= 65% of Asked),
+    // treat the other 50% as your brother's share rather than excess.
+    const isHalfProof = hasProofScan && rawPaid > 0 && rawPaid <= round2(asked * 0.65);
+    if (isHalfProof) {
+      const effectiveActual = round2(rawPaid + halfTarget);
+      return {
+        halfTarget,
+        brotherShare: halfTarget,
+        isHalfProof: true,
+        effectiveActual,
+        surplus: round2(asked - effectiveActual) // equals round2(halfTarget - rawPaid)
+      };
+    }
+
+    // Full-bill amount (or still un-scanned pending row): brother's 50% is tracked, excess stays asked - rawPaid
+    return {
+      halfTarget,
+      brotherShare: halfTarget,
+      isHalfProof: false,
+      effectiveActual: rawPaid,
+      surplus: round2(asked - rawPaid)
+    };
   }
 
   function findLiveDomBillRows() {
@@ -3164,7 +3212,6 @@
       const t = (el.textContent || '').trim();
       return t.length < 40 && (/Ref\s*#[A-Za-z0-9_-]+/i.test(t) || (/receipt|proof/i.test(t) && /📷/.test(t)));
     });
-    // Prefer the innermost clickable button/element
     const btn = candidates.find((el) => el.tagName === 'BUTTON' || el.tagName === 'A');
     return btn || candidates[candidates.length - 1] || null;
   }
@@ -3286,9 +3333,15 @@
 
       const asked = round2(ov && ov.asked !== undefined ? Number(ov.asked) : lockedAsked);
       const hasManualActual = ov && ov.actual !== undefined;
-      const actual = round2(
+      const rawPaid = round2(
         hasManualActual ? Number(ov.actual) : proofPaid !== null ? proofPaid : ledgerAmt
       );
+      const hasProofScan = proofPaid !== null || hasManualActual;
+      const isSilBuffer =
+        parsed.isSilBuffer || (/rent/i.test(parsed.name) && asked === 25000 && rawPaid === 20000);
+      const isHalfSplit = !isSilBuffer && Boolean(v7.halfSplit[id]);
+
+      const acct = computeBillAccounting(asked, rawPaid, hasProofScan, isHalfSplit);
 
       bills.push({
         id,
@@ -3298,13 +3351,18 @@
         refBtn: parsed.refBtn,
         ref: parsed.ref,
         hasProofPill: parsed.hasProofPill,
-        isSilBuffer: parsed.isSilBuffer || (/rent/i.test(parsed.name) && asked === 25000 && actual === 20000),
+        isSilBuffer,
+        isHalfSplit,
+        halfTarget: acct.halfTarget,
+        brotherShare: acct.brotherShare,
+        isHalfProof: acct.isHalfProof,
         stateItem: stateMatch,
         asked,
-        actual,
+        rawPaid,
+        actual: acct.effectiveActual,
         proofPaid,
-        hasProofScan: proofPaid !== null || hasManualActual,
-        surplus: round2(asked - actual)
+        hasProofScan,
+        surplus: acct.surplus
       });
     });
 
@@ -3314,7 +3372,7 @@
     return { bills, v7, obj };
   }
 
-  // Layer 1 & 2: Deep recursive search across ALL localStorage, window state, and IndexedDB
+  // Layer 1 & 2: Deep recursive search across localStorage, window state, and IndexedDB
   function isImageString(val) {
     return (
       typeof val === 'string' &&
@@ -3348,10 +3406,9 @@
     if (visited.has(node)) return;
     visited.add(node);
 
-    // Check if this object itself holds an image + identifying metadata
     const objKeys = Object.keys(node);
     let directImg = null;
-    let metaBits = [ctxPath];
+    const metaBits = [ctxPath];
 
     for (const k of objKeys) {
       const v = node[k];
@@ -3383,13 +3440,11 @@
     const proofMap = new Map();
     const visited = new WeakSet();
 
-    // 1. Check state object & window globals recursively
     if (stateObj) deepWalkForProofs(stateObj, 'state', bills, proofMap, visited, 0);
     [window.vaultData, window.appData, window.budgetData, window.state, window.receipts, window.proofs]
       .filter(Boolean)
       .forEach((g, idx) => deepWalkForProofs(g, `win_${idx}`, bills, proofMap, visited, 0));
 
-    // 2. Scan ALL localStorage entries recursively
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -3399,16 +3454,17 @@
         if (isImageString(raw)) {
           const m = matchContextToBill(key, bills, proofMap);
           if (m) proofMap.set(m.id, raw);
-        } else if ((raw[0] === '{' || raw[0] === '[') && (raw.includes('data:image/') || raw.includes('firebasestorage') || /receipt|proof|masa|budget|vault/i.test(key))) {
+        } else if (
+          (raw[0] === '{' || raw[0] === '[') &&
+          (raw.includes('data:image/') || raw.includes('firebasestorage') || /receipt|proof|masa|budget|vault/i.test(key))
+        ) {
           try {
-            const parsed = JSON.parse(raw);
-            deepWalkForProofs(parsed, key, bills, proofMap, visited, 0);
+            deepWalkForProofs(JSON.parse(raw), key, bills, proofMap, visited, 0);
           } catch (_) {}
         }
       }
     } catch (_) {}
 
-    // 3. Scan IndexedDB stores recursively
     const remainingNeeded = bills.filter((b) => b.hasProofPill && !b.isSilBuffer && !proofMap.has(b.id));
     if (remainingNeeded.length > 0 && window.indexedDB && typeof indexedDB.databases === 'function') {
       try {
@@ -3451,7 +3507,7 @@
     return proofMap;
   }
 
-  // Layer 3: Live Proof-Viewer Reader (works even when proofs live in Firestore or private closures)
+  // Layer 3: Live Proof-Viewer Reader
   function getVisibleProofImages() {
     return Array.from(document.querySelectorAll('img')).filter((img) => {
       if (!img.src || img.closest('#' + PANEL_ID)) return false;
@@ -3472,10 +3528,7 @@
         const aria = (el.getAttribute('aria-label') || '').toLowerCase();
         return /^(×|✕|✖|x|close|done|back)$/i.test(txt) || aria.includes('close');
       });
-      if (closeBtn) {
-        closeBtn.click();
-        return;
-      }
+      if (closeBtn) { closeBtn.click(); return; }
       container = container.parentElement;
     }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
@@ -3488,8 +3541,6 @@
   async function captureProofViaRefClick(bill) {
     if (!bill || !bill.refBtn) return null;
     const beforeSet = new Set(getVisibleProofImages().map((i) => i.src));
-
-    // Trigger the app's own Ref # proof viewer
     bill.refBtn.click();
 
     let foundImg = null;
@@ -3513,19 +3564,36 @@
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
       await sleep(150);
     }
-
     return capturedSrc;
+  }
+
+  function formatScanStatus(billName, asked, detected, isHalfSplit) {
+    const acct = computeBillAccounting(asked, detected, true, isHalfSplit);
+    if (acct.isHalfProof) {
+      return `Scanned ${billName} (½ Split): Proof ${fmtPHP(detected)} + Brother's Half ${fmtPHP(
+        acct.brotherShare
+      )} = ${fmtPHP(acct.effectiveActual)} vs Asked ${fmtPHP(asked)} → Excess ${
+        acct.surplus >= 0 ? '+' : ''
+      }${fmtPHP(acct.surplus)}`;
+    }
+    return `Scanned ${billName}: Proof ${fmtPHP(detected)} vs Asked ${fmtPHP(asked)} → Excess ${
+      acct.surplus >= 0 ? '+' : ''
+    }${fmtPHP(acct.surplus)}`;
   }
 
   async function scanProofForBill(bill, imageSource) {
     if (!bill || !imageSource) return 0;
+    const monthKey = getActiveMonthKey();
+    const storeBefore = loadV7Store(monthKey);
+    const isHalfSplit = Boolean(storeBefore.halfSplit[bill.id]);
+    const asked = storeBefore.overrides[bill.id]?.asked ?? storeBefore.askedBaseline[bill.id] ?? bill.asked;
+
     const tess = await ensureTesseract();
     const res = await tess.recognize(imageSource, 'eng');
     const text = res?.data?.text || res?.text || '';
-    const detected = extractPaidAmountFromOcr(text, bill.asked);
+    const detected = extractPaidAmountFromOcr(text, asked, isHalfSplit);
 
     if (detected > 0) {
-      const monthKey = getActiveMonthKey();
       const store = loadV7Store(monthKey);
       store.ocrActuals[bill.id] = detected;
       if (!store.askedBaseline[bill.id] && bill.asked > 0) {
@@ -3535,11 +3603,8 @@
         delete store.overrides[bill.id].actual;
         if (Object.keys(store.overrides[bill.id]).length === 0) delete store.overrides[bill.id];
       }
-      const asked = store.overrides[bill.id]?.asked ?? store.askedBaseline[bill.id] ?? bill.asked;
-      const diff = round2(asked - detected);
-      statusNotice = `Scanned ${bill.name}: Proof ${fmtPHP(detected)} vs Asked ${fmtPHP(asked)} → Excess ${
-        diff >= 0 ? '+' : ''
-      }${fmtPHP(diff)}`;
+      const finalAsked = store.overrides[bill.id]?.asked ?? store.askedBaseline[bill.id] ?? bill.asked;
+      statusNotice = formatScanStatus(bill.name, finalAsked, detected, Boolean(store.halfSplit[bill.id]));
       saveV7Store(monthKey, store);
       lastRenderSig = '';
       renderLedgerExcess();
@@ -3566,21 +3631,18 @@
         return;
       }
 
-      // Layer 1 & 2: Deep storage / IndexedDB lookup
       const proofMap = await collectStoredProofMap(nonSilProofBills, obj);
-
       let scannedCount = 0;
       const total = nonSilProofBills.length;
 
       for (let i = 0; i < total; i++) {
         const b = nonSilProofBills[i];
         scanProgressPct = Math.round(((i + 0.3) / total) * 100);
-        statusNotice = `Scanning proof ${i + 1}/${total}: ${b.name}...`;
+        statusNotice = `Scanning proof ${i + 1}/${total}: ${b.name}${b.isHalfSplit ? ' (½ Split)' : ''}...`;
         lastRenderSig = '';
         renderLedgerExcess();
 
         let imgSrc = proofMap.get(b.id);
-        // Layer 3 fallback: read directly from the Ref # proof viewer if not in local storage
         if (!imgSrc && b.refBtn) {
           imgSrc = await captureProofViaRefClick(b);
         }
@@ -3596,8 +3658,8 @@
 
       statusNotice =
         scannedCount > 0
-          ? `Scanned ${scannedCount}/${total} uploaded proof${scannedCount > 1 ? 's' : ''} — row badges & Expected Bill Excess updated.`
-          : 'Found uploaded proofs but OCR could not read a clear peso total — tap ✎ on any bill to set exact Paid amount.';
+          ? `Scanned ${scannedCount}/${total} uploaded proof${scannedCount > 1 ? 's' : ''} — ½ splits respected & Expected Bill Excess updated.`
+          : 'Found uploaded proofs but OCR could not read a clear peso total — tap ✎ on any bill to enter Paid amount.';
     } finally {
       isScanningAll = false;
       scanProgressPct = 0;
@@ -3675,19 +3737,17 @@
         p.then((res) => {
           const text = res?.data?.text || res?.text || '';
           if (!text) return;
-          const detected = extractPaidAmountFromOcr(text, active.asked);
+          const monthKey = getActiveMonthKey();
+          const store = loadV7Store(monthKey);
+          const isHalfSplit = Boolean(store.halfSplit[active.id]);
+          const asked = store.overrides[active.id]?.asked ?? store.askedBaseline[active.id] ?? active.asked;
+          const detected = extractPaidAmountFromOcr(text, asked, isHalfSplit);
           if (detected > 0) {
-            const monthKey = getActiveMonthKey();
-            const store = loadV7Store(monthKey);
             store.ocrActuals[active.id] = detected;
             if (!store.askedBaseline[active.id] && active.asked > 0) {
               store.askedBaseline[active.id] = active.asked;
             }
-            const asked = store.overrides[active.id]?.asked ?? store.askedBaseline[active.id] ?? active.asked;
-            const diff = round2(asked - detected);
-            statusNotice = `Auto-scanned ${active.name}: Proof ${fmtPHP(detected)} → Excess ${
-              diff >= 0 ? '+' : ''
-            }${fmtPHP(diff)}`;
+            statusNotice = formatScanStatus(active.name, asked, detected, isHalfSplit);
             saveV7Store(monthKey, store);
             lastRenderSig = '';
             renderLedgerExcess();
@@ -3743,10 +3803,10 @@
   function injectStyles() {
     const oldStyle = document.getElementById('masa-v7-styles');
     if (oldStyle) oldStyle.remove();
-    if (document.getElementById('masa-v74-styles')) return;
+    if (document.getElementById('masa-v75-styles')) return;
 
     const style = document.createElement('style');
-    style.id = 'masa-v74-styles';
+    style.id = 'masa-v75-styles';
     style.textContent = `
       #${PANEL_ID} {
         position: relative;
@@ -3769,7 +3829,7 @@
         left: 24px;
         right: 24px;
         height: 1px;
-        background: linear-gradient(90deg, transparent, rgba(57, 255, 20, 0.65), rgba(251, 191, 36, 0.35), transparent);
+        background: linear-gradient(90deg, transparent, rgba(57, 255, 20, 0.65), rgba(56, 189, 248, 0.4), transparent);
         pointer-events: none;
       }
       #${PANEL_ID} .v74-bar {
@@ -3787,19 +3847,21 @@
         flex: 1 1 520px;
       }
       #${PANEL_ID} .v7-stat {
-        flex: 1 1 135px;
+        flex: 1 1 130px;
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 10px;
         padding: 9px 13px;
-        transition: border-color 0.2s ease, transform 0.2s ease;
+        transition: border-color 0.2s ease;
       }
-      #${PANEL_ID} .v7-stat:hover {
-        border-color: rgba(57, 255, 20, 0.28);
-      }
+      #${PANEL_ID} .v7-stat:hover { border-color: rgba(57, 255, 20, 0.28); }
       #${PANEL_ID} .v7-stat.highlight-excess {
         background: linear-gradient(180deg, rgba(57, 255, 20, 0.11), rgba(14, 28, 16, 0.55));
         border-color: rgba(57, 255, 20, 0.32);
+      }
+      #${PANEL_ID} .v7-stat.highlight-split {
+        background: linear-gradient(180deg, rgba(56, 189, 248, 0.11), rgba(10, 22, 30, 0.55));
+        border-color: rgba(56, 189, 248, 0.34);
       }
       #${PANEL_ID} .v7-stat-label {
         font-size: 9.5px;
@@ -3816,6 +3878,7 @@
         font-variant-numeric: tabular-nums;
       }
       #${PANEL_ID} .v7-green { color: #39ff14; text-shadow: 0 0 14px rgba(57, 255, 20, 0.32); }
+      #${PANEL_ID} .v7-cyan { color: #38bdf8; text-shadow: 0 0 12px rgba(56, 189, 248, 0.28); }
       #${PANEL_ID} .v7-amber { color: #fbbf24; text-shadow: 0 0 12px rgba(251, 191, 36, 0.25); }
       #${PANEL_ID} .v7-red { color: #f87171; }
       #${PANEL_ID} .v7-muted { color: #9ab09c; }
@@ -3830,7 +3893,7 @@
         border-radius: 9px;
         font-size: 12px;
         font-weight: 700;
-        padding: 9px 14px;
+        padding: 9px 13px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.04);
         color: #dbe8dc;
@@ -3842,6 +3905,16 @@
         background: rgba(57, 255, 20, 0.1);
         color: #ffffff;
       }
+      #${PANEL_ID} .v74-btn.split-btn {
+        border-color: rgba(56, 189, 248, 0.38);
+        background: rgba(56, 189, 248, 0.1);
+        color: #7dd3fc;
+      }
+      #${PANEL_ID} .v74-btn.split-btn:hover:not(:disabled) {
+        border-color: rgba(56, 189, 248, 0.72);
+        background: rgba(56, 189, 248, 0.18);
+        color: #e0f2fe;
+      }
       #${PANEL_ID} .v74-btn.primary {
         background: linear-gradient(135deg, #39ff14 0%, #19d949 100%);
         color: #041305;
@@ -3850,13 +3923,9 @@
       }
       #${PANEL_ID} .v74-btn.primary:hover:not(:disabled) {
         filter: brightness(1.06);
-        box-shadow: 0 6px 22px rgba(57, 255, 20, 0.34);
         color: #031004;
       }
-      #${PANEL_ID} .v74-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
+      #${PANEL_ID} .v74-btn:disabled { opacity: 0.55; cursor: not-allowed; }
       #${PANEL_ID} .v74-progress-track {
         margin-top: 10px;
         height: 4px;
@@ -3867,7 +3936,7 @@
       #${PANEL_ID} .v74-progress-fill {
         height: 100%;
         border-radius: 999px;
-        background: linear-gradient(90deg, #39ff14, #fbbf24);
+        background: linear-gradient(90deg, #39ff14, #38bdf8);
         transition: width 0.25s ease;
       }
       #${PANEL_ID} .v74-notice {
@@ -3893,16 +3962,14 @@
         padding: 0 2px;
       }
       #${PANEL_ID} .v74-notice-close:hover { color: #ffffff; }
-      #${PANEL_ID} .v7-editor {
+      #${PANEL_ID} .v7-drawer {
         margin-top: 12px;
         padding-top: 12px;
         border-top: 1px solid rgba(255, 255, 255, 0.08);
-        display: none;
       }
-      #${PANEL_ID} .v7-editor.open { display: block; }
       #${PANEL_ID} .v7-ed-row {
         display: grid;
-        grid-template-columns: 1.8fr 1fr 1fr 92px;
+        grid-template-columns: 1.8fr 1fr 1fr 96px;
         gap: 8px;
         align-items: center;
         margin-bottom: 6px;
@@ -3919,9 +3986,28 @@
         font-size: 12px;
         font-variant-numeric: tabular-nums;
       }
-      #${PANEL_ID} .v7-ed-row input:focus {
-        outline: none;
-        border-color: rgba(57, 255, 20, 0.55);
+      #${PANEL_ID} .v7-split-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+      }
+      #${PANEL_ID} .v7-split-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        cursor: pointer;
+        font-size: 12px;
+      }
+      #${PANEL_ID} .v7-split-item.active {
+        background: rgba(56, 189, 248, 0.12);
+        border-color: rgba(56, 189, 248, 0.45);
+        color: #e0f2fe;
       }
 
       /* Sleek inline per-row Expense Ledger badges */
@@ -3947,6 +4033,23 @@
         background: rgba(255, 255, 255, 0.04);
         border: 1px solid rgba(255, 255, 255, 0.12);
         color: #b7c9b8;
+      }
+      .v74-pill-split-off {
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px dashed rgba(56, 189, 248, 0.35);
+        color: #7ea8bf;
+      }
+      .v74-pill-split-off:hover {
+        border-color: #38bdf8;
+        color: #bae6fd;
+        background: rgba(56, 189, 248, 0.1);
+      }
+      .v74-pill-split-on {
+        cursor: pointer;
+        background: rgba(56, 189, 248, 0.16);
+        border: 1px solid rgba(56, 189, 248, 0.55);
+        color: #7dd3fc;
       }
       .v74-pill-proof {
         background: rgba(56, 189, 248, 0.1);
@@ -3983,10 +4086,24 @@
     document.head.appendChild(style);
   }
 
+  function toggleHalfSplitForBill(bill, monthKey) {
+    const store = loadV7Store(monthKey);
+    const nextVal = !Boolean(store.halfSplit[bill.id]);
+    if (nextVal) store.halfSplit[bill.id] = true;
+    else delete store.halfSplit[bill.id];
+
+    const halfAmt = round2(bill.asked / 2);
+    statusNotice = nextVal
+      ? `${bill.name} marked ½ Split with Evan (${fmtPHP(halfAmt)} each) — half-amount proofs won't count as excess.`
+      : `${bill.name} set back to full-bill mode.`;
+    saveV7Store(monthKey, store);
+    lastRenderSig = '';
+    renderLedgerExcess();
+  }
+
   function updateRowInlineBadges(bills, monthKey) {
     bills.forEach((b) => {
       if (!b.row) return;
-      // Clean up any older v7.3 badges if present
       const oldV73 = b.row.querySelector('.v73-row-excess-wrap');
       if (oldV73) oldV73.remove();
 
@@ -4006,7 +4123,7 @@
         leftCol.appendChild(wrap);
       }
 
-      const rowSig = `${b.asked}|${b.actual}|${b.hasProofScan}|${b.surplus}`;
+      const rowSig = `${b.asked}|${b.rawPaid}|${b.actual}|${b.hasProofScan}|${b.isHalfSplit}|${b.isHalfProof}|${b.surplus}`;
       if (wrap.dataset.sig === rowSig) return;
       wrap.dataset.sig = rowSig;
 
@@ -4022,21 +4139,34 @@
       }
 
       const proofHtml = b.hasProofScan
-        ? `<span class="v74-pill v74-pill-proof">🧾 Paid ${fmtPHP(b.actual)}</span>`
+        ? `<span class="v74-pill v74-pill-proof">🧾 ${b.isHalfProof ? 'Half Proof' : 'Paid'} ${fmtPHP(b.rawPaid)}</span>`
         : '';
+
+      const splitBtnHtml = b.isHalfSplit
+        ? `<button type="button" class="v74-pill v74-pill-split-on" title="50/50 Split ON — click to turn off">½ Evan (${fmtPHP(b.halfTarget)} ea)</button>`
+        : `<button type="button" class="v74-pill v74-pill-split-off" title="Mark as 50/50 split with brother so half-amount proof doesn't add to excess">½ Split</button>`;
 
       wrap.innerHTML = `
         <span class="v74-pill v74-pill-asked">Asked ${fmtPHP(b.asked)}</span>
+        ${splitBtnHtml}
         ${proofHtml}
         ${excessHtml}
         <button type="button" class="v74-pill v74-pill-edit" title="Edit Asked or Proof Paid">✎</button>
       `;
 
+      wrap.querySelector('.v74-pill-split-on, .v74-pill-split-off')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleHalfSplitForBill(b, monthKey);
+      });
+
       wrap.querySelector('.v74-pill-edit')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        const askedInput = prompt(`${b.name} — Amount Asked from Dad (₱):`, String(b.asked));
+        const askedInput = prompt(`${b.name} — Total Asked from Dad (₱):`, String(b.asked));
         if (askedInput === null) return;
-        const paidInput = prompt(`${b.name} — Actual Paid on Proof (₱):`, String(b.actual));
+        const paidLabel = b.isHalfSplit
+          ? `${b.name} — Proof Paid Amount (₱) [Enter half ${fmtPHP(b.halfTarget)} or full]:`
+          : `${b.name} — Actual Paid on Proof (₱):`;
+        const paidInput = prompt(paidLabel, String(b.rawPaid));
         if (paidInput === null) return;
 
         const newAsked = round2(parsePHP(askedInput));
@@ -4045,10 +4175,7 @@
 
         const store = loadV7Store(monthKey);
         store.overrides[b.id] = { asked: newAsked, actual: newPaid };
-        const diff = round2(newAsked - newPaid);
-        statusNotice = `Updated ${b.name}: Asked ${fmtPHP(newAsked)} · Paid ${fmtPHP(newPaid)} → Excess ${
-          diff >= 0 ? '+' : ''
-        }${fmtPHP(diff)}`;
+        statusNotice = formatScanStatus(b.name, newAsked, newPaid, b.isHalfSplit);
         saveV7Store(monthKey, store);
         lastRenderSig = '';
         renderLedgerExcess();
@@ -4056,7 +4183,6 @@
     });
   }
 
-  // Always mount ABOVE the <table> (or its horizontal scroll wrapper) so it spans 100% full width
   function findFullWidthMountPoint(firstRow) {
     const tableEl = firstRow.closest('table');
     if (tableEl) {
@@ -4084,7 +4210,7 @@
         st.display !== 'none' &&
         st.visibility !== 'hidden' &&
         st.position === 'fixed' &&
-        /enter\s+pin|unlock\s+vault/i.test(el.textContent || '')
+        /vault\s+locked|enter\s+pin|unlock\s+vault/i.test(el.textContent || '')
       );
     });
     if (lockVisible) return;
@@ -4102,6 +4228,8 @@
     const nonSilBills = bills.filter((b) => !b.isSilBuffer);
     const billsExcess = round2(nonSilBills.reduce((s, b) => s + b.surplus, 0));
     const rentSilBuffer = round2(bills.filter((b) => b.isSilBuffer).reduce((s, b) => s + b.surplus, 0));
+    const brotherHalfTotal = round2(nonSilBills.reduce((s, b) => s + (b.isHalfSplit ? b.brotherShare : 0), 0));
+    const splitCount = nonSilBills.filter((b) => b.isHalfSplit).length;
     const proofCount = nonSilBills.filter((b) => b.hasProofPill).length;
 
     const sig = JSON.stringify({
@@ -4110,11 +4238,14 @@
       totalSpent,
       billsExcess,
       rentSilBuffer,
+      brotherHalfTotal,
+      splitCount,
       proofCount,
+      openDrawer,
       isScanningAll,
       scanProgressPct,
       statusNotice,
-      rows: bills.map((b) => [b.id, b.asked, b.actual, b.hasProofScan])
+      rows: bills.map((b) => [b.id, b.asked, b.rawPaid, b.actual, b.hasProofScan, b.isHalfSplit])
     });
 
     isRendering = true;
@@ -4131,27 +4262,64 @@
       if (sig === lastRenderSig && panel) return;
       lastRenderSig = sig;
 
-      const wasEditorOpen = panel?.querySelector('.v7-editor')?.classList.contains('open');
-
       if (!panel) {
         panel = document.createElement('div');
         panel.id = PANEL_ID;
         mount.parent.insertBefore(panel, mount.before);
       }
 
-      const editorRowsHtml = nonSilBills
-        .map(
-          (b) => `
-          <div class="v7-ed-row" data-bill-id="${b.id}">
-            <span>${b.name}${b.hasProofScan ? ' 🧾' : ''}</span>
-            <input type="number" step="0.01" class="v7-in-asked" value="${b.asked}" />
-            <input type="number" step="0.01" class="v7-in-actual" value="${b.actual}" />
-            <span class="${b.surplus >= 0 ? 'v7-green' : 'v7-red'}" style="text-align:right;">
-              ${b.surplus >= 0 ? '+' : ''}${fmtPHP(b.surplus)}
-            </span>
-          </div>`
-        )
-        .join('');
+      const splitDrawerHtml =
+        openDrawer === 'split'
+          ? `<div class="v7-drawer">
+               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:#b7c9b8;">
+                 <span><strong style="color:#38bdf8;">50/50 Brother Split (Evan):</strong> Check bills split in half — when you upload a 50% transfer proof, the other half won't count as excess.</span>
+                 <span style="color:#7dd3fc;font-weight:700;">Selected 50% Share: ${fmtPHP(brotherHalfTotal)} (${splitCount} bill${splitCount === 1 ? '' : 's'})</span>
+               </div>
+               <div class="v7-split-grid">
+                 ${nonSilBills
+                   .map(
+                     (b) => `
+                   <label class="v7-split-item ${b.isHalfSplit ? 'active' : ''}" data-split-id="${b.id}">
+                     <span style="display:flex;align-items:center;gap:7px;">
+                       <input type="checkbox" class="v75-split-chk" data-bill-id="${b.id}" ${b.isHalfSplit ? 'checked' : ''} />
+                       <span>${b.name}</span>
+                     </span>
+                     <span style="font-size:11px;color:#7dd3fc;white-space:nowrap;">${fmtPHP(b.halfTarget)} ea</span>
+                   </label>`
+                   )
+                   .join('')}
+               </div>
+             </div>`
+          : '';
+
+      const editDrawerHtml =
+        openDrawer === 'edit'
+          ? `<div class="v7-drawer">
+               <div class="v7-ed-row" style="font-weight:700;color:#8ea490;font-size:10px;text-transform:uppercase;">
+                 <span>Bill</span>
+                 <span>Asked (₱)</span>
+                 <span>Proof Paid (₱)</span>
+                 <span style="text-align:right;">Excess</span>
+               </div>
+               ${nonSilBills
+                 .map(
+                   (b) => `
+                 <div class="v7-ed-row" data-bill-id="${b.id}">
+                   <span>${b.name}${b.isHalfSplit ? ' <strong style="color:#38bdf8;">(½)</strong>' : ''}${b.hasProofScan ? ' 🧾' : ''}</span>
+                   <input type="number" step="0.01" class="v7-in-asked" value="${b.asked}" />
+                   <input type="number" step="0.01" class="v7-in-actual" value="${b.rawPaid}" />
+                   <span class="${b.surplus >= 0 ? 'v7-green' : 'v7-red'}" style="text-align:right;">
+                     ${b.surplus >= 0 ? '+' : ''}${fmtPHP(b.surplus)}
+                   </span>
+                 </div>`
+                 )
+                 .join('')}
+               <div style="margin-top:10px;display:flex;gap:8px;">
+                 <button type="button" class="v74-btn primary" id="v74-save-bills">Save Asked vs. Paid</button>
+                 <button type="button" class="v74-btn" id="v74-reset-bills">Reset Scans & Edits</button>
+               </div>
+             </div>`
+          : '';
 
       panel.innerHTML = `
         <div class="v74-bar">
@@ -4161,7 +4329,7 @@
               <div class="v7-stat-val">${fmtPHP(totalAsked)}</div>
             </div>
             <div class="v7-stat">
-              <div class="v7-stat-label">Proof / Actual Paid</div>
+              <div class="v7-stat-label">Proof / Effective Paid</div>
               <div class="v7-stat-val">${fmtPHP(totalSpent)}</div>
             </div>
             <div class="v7-stat ${billsExcess > 0 ? 'highlight-excess' : ''}">
@@ -4170,6 +4338,14 @@
                 ${billsExcess >= 0 ? '+' : ''}${fmtPHP(billsExcess)}
               </div>
             </div>
+            ${
+              brotherHalfTotal > 0
+                ? `<div class="v7-stat highlight-split">
+                     <div class="v7-stat-label">Brother's 50% Share</div>
+                     <div class="v7-stat-val v7-cyan">${fmtPHP(brotherHalfTotal)}</div>
+                   </div>`
+                : ''
+            }
             ${
               rentSilBuffer > 0
                 ? `<div class="v7-stat">
@@ -4184,8 +4360,11 @@
             <button type="button" class="v74-btn primary" id="v74-scan-all" ${isScanningAll ? 'disabled' : ''}>
               ${isScanningAll ? `Scanning (${scanProgressPct}%)...` : `⚡ Scan Uploaded Proofs${proofCount ? ` (${proofCount})` : ''}`}
             </button>
+            <button type="button" class="v74-btn split-btn" id="v75-toggle-split">
+              ${openDrawer === 'split' ? 'Close ½ Split' : `½ Split w/ Evan${splitCount ? ` (${splitCount})` : ''}`}
+            </button>
             <button type="button" class="v74-btn" id="v74-toggle-editor">
-              ${wasEditorOpen ? 'Close Edit' : '✎ Edit Asked / Paid'}
+              ${openDrawer === 'edit' ? 'Close Edit' : '✎ Edit Asked / Paid'}
             </button>
           </div>
         </div>
@@ -4205,29 +4384,32 @@
             : ''
         }
 
-        <div class="v7-editor ${wasEditorOpen ? 'open' : ''}">
-          <div class="v7-ed-row" style="font-weight:700;color:#8ea490;font-size:10px;text-transform:uppercase;">
-            <span>Bill</span>
-            <span>Asked (₱)</span>
-            <span>Proof Paid (₱)</span>
-            <span style="text-align:right;">Excess</span>
-          </div>
-          ${editorRowsHtml}
-          <div style="margin-top:10px;display:flex;gap:8px;">
-            <button type="button" class="v74-btn primary" id="v74-save-bills">Save Asked vs. Paid</button>
-            <button type="button" class="v74-btn" id="v74-reset-bills">Reset Scans & Edits</button>
-          </div>
-        </div>
+        ${splitDrawerHtml}
+        ${editDrawerHtml}
       `;
 
       panel.querySelector('#v74-scan-all')?.addEventListener('click', () => {
         scanAllUploadedProofs();
       });
 
+      panel.querySelector('#v75-toggle-split')?.addEventListener('click', () => {
+        openDrawer = openDrawer === 'split' ? '' : 'split';
+        lastRenderSig = '';
+        renderLedgerExcess();
+      });
+
       panel.querySelector('#v74-toggle-editor')?.addEventListener('click', () => {
-        const ed = panel.querySelector('.v7-editor');
-        const open = ed.classList.toggle('open');
-        panel.querySelector('#v74-toggle-editor').textContent = open ? 'Close Edit' : '✎ Edit Asked / Paid';
+        openDrawer = openDrawer === 'edit' ? '' : 'edit';
+        lastRenderSig = '';
+        renderLedgerExcess();
+      });
+
+      panel.querySelectorAll('.v75-split-chk').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const id = chk.dataset.billId;
+          const b = nonSilBills.find((item) => item.id === id);
+          if (b) toggleHalfSplitForBill(b, monthKey);
+        });
       });
 
       panel.querySelector('#v74-dismiss-notice')?.addEventListener('click', () => {
@@ -4274,7 +4456,7 @@
     if (!insideOwn) renderLedgerExcess();
   });
 
-  function startV74() {
+  function startV75() {
     installUploadAndClickTrackers();
     hookNativeTesseract();
     renderLedgerExcess();
@@ -4285,9 +4467,9 @@
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startV74);
+    document.addEventListener('DOMContentLoaded', startV75);
   } else {
-    startV74();
+    startV75();
   }
 })();
 /* ==========================================================================
